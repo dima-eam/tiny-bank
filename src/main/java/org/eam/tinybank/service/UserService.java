@@ -3,7 +3,7 @@ package org.eam.tinybank.service;
 import java.util.Optional;
 import lombok.AllArgsConstructor;
 import lombok.NonNull;
-import lombok.extern.log4j.Log4j2;
+import lombok.extern.slf4j.Slf4j;
 import org.eam.tinybank.api.ApiResponse;
 import org.eam.tinybank.api.CreateUserRequest;
 import org.eam.tinybank.domain.UserEntity;
@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @AllArgsConstructor
-@Log4j2
+@Slf4j
 public class UserService {
 
     private final UserRepository userRepository;

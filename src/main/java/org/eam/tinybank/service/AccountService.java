@@ -5,7 +5,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import lombok.AllArgsConstructor;
 import lombok.NonNull;
-import lombok.extern.log4j.Log4j2;
+import lombok.extern.slf4j.Slf4j;
 import org.eam.tinybank.api.AmountValidateSupport;
 import org.eam.tinybank.api.ApiResponse;
 import org.eam.tinybank.api.CreateAccountRequest;
@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @AllArgsConstructor
-@Log4j2
+@Slf4j
 public class AccountService {
 
     private final UserRepository userRepository;

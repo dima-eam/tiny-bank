@@ -49,9 +49,9 @@ The current implementation has six endpoints, allowing account management, getti
 ## How to Run
 
 > First, make sure that you have JDK 21 installed, and both JAVA_HOME and runtime java point to Java 21.
-> 
+>
 > Second, if using non-standard Docker env (e.g. Colima), you'll need to set the DOCKER_HOST env variable:
-> 
+>
 > export DOCKER_HOST="unix:///Users/<youruser>/.colima/default/docker.sock"
 
 To build a "fat JAR" one can simply run Maven Wrapper from the project root directory:
@@ -121,59 +121,65 @@ Implementation has the following assumptions:
 
 ### API
 
-2. Secure the REST endpoints with Spring Security (JWT/OAuth), and add passwords for users.
-3. Paginate the history endpoint, and add a sample web page.
-4. Add Swagger/OpenAPI annotations to ease testing.
-5. Make the REST endpoint calls asynchronous with Reactor, and add a backpressure test.
+1. Secure the REST endpoints with Spring Security (JWT/OAuth), and add passwords for users.
+2. Paginate the history endpoint, and add a sample web page. Keyset pagination for history with an (email, created_at
+   DESC, id) index.
+3. Add Swagger/OpenAPI annotations to ease testing.
+4. Make the REST endpoint calls asynchronous with Reactor, and add a backpressure test.
 
 ### Persistence and transactions
 
-6. Make user deactivation transactional ([UserService](src/main/java/org/eam/tinybank/service/UserService.java)
+1. Make user deactivation transactional ([UserService](src/main/java/org/eam/tinybank/service/UserService.java)
    `deactivate`).
-7. Add a test that the transaction rolls back if an exception happens while writing history
+2. Add a test that the transaction rolls back if an exception happens while writing history
    ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
-8. Use a sequence instead of `GenerationType.IDENTITY` for history ids
+3. Use a sequence instead of `GenerationType.IDENTITY` for history ids
    ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
-9. Test pessimistic locking (`PESSIMISTIC_READ` on `findById`) with two service instances in Docker, and compare
+4. Test pessimistic locking (`PESSIMISTIC_READ` on `findById`) with two service instances in Docker, and compare
    performance to optimistic locking
+5. Atomic conditional UPDATE, plus @Version optimistic locking as a comparison
+6. Idempotency keys: an Idempotency-Key header, a unique constraint, INSERT … ON CONFLICT DO NOTHING to prevent double
+   charging when a client retries.
    ([AccountRepository](src/main/java/org/eam/tinybank/repository/AccountRepository.java)).
-10. Tune the connection pool for the `docker` profile
-    ([application-docker.properties](src/main/resources/application-docker.properties)).
+7. Flyway migrations instead of ddl-auto=create: NUMERIC(19,4) money, CHECK (balance >= 0), foreign keys, timestamptz
+8. Tune the connection pool for the `docker` profile
+   ([application-docker.properties](src/main/resources/application-docker.properties)) and Sequence IDs with Hibernate
+   batch inserts.
 
 ### Performance
 
-11. Compare history table performance with and without an index
-    ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
-12. Create an alternative user repository implementation using a query language, and compare performance using Docker
-    for both DB and service ([UserRepository](src/main/java/org/eam/tinybank/repository/UserRepository.java)).
-13. Send deposit/withdraw/balance requests from multiple threads in the throughput test
-    ([TinyBankThroughputIT](src/test/java/org/eam/tinybank/TinyBankThroughputIT.java)).
+1. Compare history table performance with and without an index
+   ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
+2. Create an alternative user repository implementation using a query language, and compare performance using Docker
+   for both DB and service ([UserRepository](src/main/java/org/eam/tinybank/repository/UserRepository.java)).
+3. Send deposit/withdraw/balance requests from multiple threads in the throughput test
+   ([TinyBankThroughputIT](src/test/java/org/eam/tinybank/TinyBankThroughputIT.java)).
 
 ### Architecture and code
 
-14. Evolve history into a separate microservice with Kafka
-    ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
-15. Move `@EnableJpaRepositories` and `@EnableTransactionManagement` from
-    [TinyBankApplication](src/main/java/org/eam/tinybank/TinyBankApplication.java) to a configuration class, when one
-    is created.
-16. Simplify `invalidUser` in [AccountService](src/main/java/org/eam/tinybank/service/AccountService.java), if possible.
-17. Add an anonymous status for accounts created by the AI assistant
-    ([AccountTool](src/main/java/org/eam/tinybank/tool/AccountTool.java) `createAnonymousAccount`).
-18. Add metrics ([pom.xml](pom.xml)).
-19. Add logging with Lombok `@Slf4j` to the classes that have none yet.
-20. Add real integration tests that run against a started service and database, not only MockMvc ones.
+1. Evolve history into a separate microservice with Kafka
+   ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
+2. Move `@EnableJpaRepositories` and `@EnableTransactionManagement` from
+   [TinyBankApplication](src/main/java/org/eam/tinybank/TinyBankApplication.java) to a configuration class, when one
+   is created.
+3. Simplify `invalidUser` in [AccountService](src/main/java/org/eam/tinybank/service/AccountService.java), if possible.
+4. Add an anonymous status for accounts created by the AI assistant
+   ([AccountTool](src/main/java/org/eam/tinybank/tool/AccountTool.java) `createAnonymousAccount`).
+5. Add metrics ([pom.xml](pom.xml)).
+6. Add real integration tests that run against a started service and database, not only MockMvc ones, akin to existing
+   throughput test.
 
 ### Bugfix
 
-21. Concurrent updates of the same account may deadlock on PostgreSQL. `findById` in
-    [AccountRepository](src/main/java/org/eam/tinybank/repository/AccountRepository.java) takes a shared lock
-    (`PESSIMISTIC_READ`, i.e. `FOR SHARE`), so two transactions can both acquire it, and then each waits for the other
-    on update; PostgreSQL aborts one of them, and the client gets 500. H2 behaves differently, so the multithreaded
-    test passes. Likely fix: `PESSIMISTIC_WRITE` (`FOR UPDATE`), then verify with the throughput test against Postgres.
-22. Chat history conversations leak between sessions. `history` in
-    [ChatController](src/main/java/org/eam/tinybank/controller/ChatController.java) caches the session id of whoever
-    asks about an email first, so for the next 5 minutes anyone asking about the same email continues that
-    conversation. Also, the email is inserted unescaped into the vector store filter expression.
-23. History lookup by the AI assistant always finds nothing: the `QuestionAnswerAdvisor` in
-    [AiConfiguration](src/main/java/org/eam/tinybank/config/AiConfiguration.java) searches the `history_vector`
-    table, but nothing in the code writes account history to the vector store.
+1. Concurrent updates of the same account may deadlock on PostgreSQL. `findById` in
+   [AccountRepository](src/main/java/org/eam/tinybank/repository/AccountRepository.java) takes a shared lock
+   (`PESSIMISTIC_READ`, i.e. `FOR SHARE`), so two transactions can both acquire it, and then each waits for the other
+   on update; PostgreSQL aborts one of them, and the client gets 500. H2 behaves differently, so the multithreaded
+   test passes. Likely fix: `PESSIMISTIC_WRITE` (`FOR UPDATE`), then verify with the throughput test against Postgres.
+2. Chat history conversations leak between sessions. `history` in
+   [ChatController](src/main/java/org/eam/tinybank/controller/ChatController.java) caches the session id of whoever
+   asks about an email first, so for the next 5 minutes anyone asking about the same email continues that
+   conversation. Also, the email is inserted unescaped into the vector store filter expression.
+3. History lookup by the AI assistant always finds nothing: the `QuestionAnswerAdvisor` in
+   [AiConfiguration](src/main/java/org/eam/tinybank/config/AiConfiguration.java) searches the `history_vector`
+   table, but nothing in the code writes account history to the vector store.

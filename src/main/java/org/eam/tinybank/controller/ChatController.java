@@ -6,7 +6,7 @@ import jakarta.servlet.http.HttpSession;
 import java.time.Duration;
 import lombok.AllArgsConstructor;
 import lombok.SneakyThrows;
-import lombok.extern.log4j.Log4j2;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("ai")
 @RestController
 @RequestMapping("api/chat")
-@Log4j2
+@Slf4j
 @AllArgsConstructor
 public class ChatController {
 

@@ -12,7 +12,7 @@ import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.SneakyThrows;
-import lombok.extern.log4j.Log4j2;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.RandomUtils;
 import org.eam.tinybank.api.CreateAccountRequest;
@@ -32,7 +32,7 @@ import org.springframework.http.HttpStatus;
  * Example for H2 store with service running locally: Latencies: averageMs=2.0566666666666666, maxMs = 7.0
  */
 @SpringBootTest(classes = ThroughputTestConfiguration.class)
-@Log4j2
+@Slf4j
 public class TinyBankThroughputIT {
 
     private final HttpClient client = HttpClient.newHttpClient();
