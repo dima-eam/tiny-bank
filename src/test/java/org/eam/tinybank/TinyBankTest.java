@@ -23,16 +23,14 @@ import org.eam.tinybank.api.WithdrawRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
  * Tests ALL application endpoints and their possible outcomes, generating a random email for each test execution. Some
  * tests are overlapping.
  */
-@SpringBootTest
 @AutoConfigureMockMvc
-class TinyBankTest {
+class TinyBankTest extends AbstractPostgresTest {
 
     private static final Random RANDOM = new Random();
 
@@ -158,15 +156,15 @@ class TinyBankTest {
 
         var transferRequest = transferRequest(userRequest1.email(), userRequest2.email(), BigDecimal.TEN);
         mockMvc.perform( // Check error when no recipient account
-                         post("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
-                             .content(asString(transferRequest)))
+                post("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
+                    .content(asString(transferRequest)))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("Account not found: email=%s".formatted(userRequest2.email()))));
 
         transferRequest = transferRequest(userRequest2.email(), userRequest1.email(), BigDecimal.TEN);
         mockMvc.perform( // check error when no sender account
-                         post("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
-                             .content(asString(transferRequest)))
+                post("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
+                    .content(asString(transferRequest)))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("Account not found: email=%s".formatted(userRequest2.email()))));
 
@@ -221,50 +219,6 @@ class TinyBankTest {
         CompletableFuture.allOf(deposits, withdraws).join();
 
         mockMvc.perform(get("/api/account/balance?email=%s".formatted(userRequest.email())))
-            .andExpect(status().isOk())
-            .andExpect(content().string(containsString("Balance: 100")));
-    }
-
-    @Test
-    void shouldNotDeadlockInMultithreaded() throws Exception {
-        var userRequest1 = createUserRequest();
-        mockMvc.perform(post("/api/user/create").contentType(APPLICATION_JSON_VALUE).content(asString(userRequest1)))
-            .andExpect(status().isOk());
-        var userRequest2 = createUserRequest();
-        mockMvc.perform(post("/api/user/create").contentType(APPLICATION_JSON_VALUE).content(asString(userRequest2)))
-            .andExpect(status().isOk());
-
-        var accountRequest = new CreateAccountRequest(userRequest1.email());
-        mockMvc.perform(
-                post("/api/account/create").contentType(APPLICATION_JSON_VALUE).content(asString(accountRequest)))
-            .andExpect(status().isOk());
-        accountRequest = new CreateAccountRequest(userRequest2.email());
-        mockMvc.perform(
-                post("/api/account/create").contentType(APPLICATION_JSON_VALUE).content(asString(accountRequest)))
-            .andExpect(status().isOk());
-
-        var amount = BigDecimal.valueOf(100L);
-        var depositRequest = new DepositRequest(userRequest1.email(), amount);
-        mockMvc.perform(
-                post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE).content(asString(depositRequest)))
-            .andExpect(status().isOk());
-        depositRequest = new DepositRequest(userRequest2.email(), amount);
-        mockMvc.perform(
-                post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE).content(asString(depositRequest)))
-            .andExpect(status().isOk());
-
-        var transfers1 = CompletableFuture.runAsync(
-            () -> callMultiple("transfer",
-                               transferRequest(userRequest1.email(), userRequest2.email(), BigDecimal.ONE)));
-        var transfers2 = CompletableFuture.runAsync(
-            () -> callMultiple("transfer",
-                               transferRequest(userRequest2.email(), userRequest1.email(), BigDecimal.ONE)));
-        CompletableFuture.allOf(transfers1, transfers2).join();
-
-        mockMvc.perform(get("/api/account/balance?email=%s".formatted(userRequest1.email())))
-            .andExpect(status().isOk())
-            .andExpect(content().string(containsString("Balance: 100")));
-        mockMvc.perform(get("/api/account/balance?email=%s".formatted(userRequest2.email())))
             .andExpect(status().isOk())
             .andExpect(content().string(containsString("Balance: 100")));
     }

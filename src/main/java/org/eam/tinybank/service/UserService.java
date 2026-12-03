@@ -9,6 +9,7 @@ import org.eam.tinybank.api.CreateUserRequest;
 import org.eam.tinybank.domain.UserEntity;
 import org.eam.tinybank.repository.UserRepository;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Encapsulates validation and conversion logic for user management operations, and calls data access layer.
@@ -23,14 +24,15 @@ public class UserService {
     /**
      * Checks if request is valid, and stores new user record. If user email exists, returns a specific message.
      */
-    public ApiResponse create(@NonNull CreateUserRequest request) {
+    public ApiResponse created(@NonNull CreateUserRequest request) {
         log.info("Creating new user: email={}", request.email());
 
         return invalid(request)
-            .orElseGet(() -> create(UserEntity.from(request)));
+            .orElseGet(() -> created(UserEntity.from(request)));
     }
 
-    public ApiResponse deactivate(@NonNull String email) {
+    @Transactional
+    public ApiResponse deactivated(@NonNull String email) {
         return userRepository.findById(email)
             .map(u -> userRepository.save(u.deactivated()))
             .map(u -> ApiResponse.deactivated())
@@ -40,7 +42,7 @@ public class UserService {
     /**
      * The call is idempotent, so no transaction is needed.
      */
-    private ApiResponse create(UserEntity userEntity) {
+    private ApiResponse created(UserEntity userEntity) {
         if (userRepository.existsById(userEntity.getEmail())) {
             return ApiResponse.userExists();
         } else {
