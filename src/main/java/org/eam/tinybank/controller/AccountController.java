@@ -31,22 +31,22 @@ class AccountController implements RestSupport {
 
     @PostMapping(path = "create", consumes = APPLICATION_JSON_VALUE, produces = APPLICATION_JSON_VALUE)
     ResponseEntity<ApiResponse> create(@RequestBody CreateAccountRequest request) {
-        return responseFrom(accountService.create(request));
+        return responseFrom(accountService.created(request));
     }
 
     @PostMapping(path = "deposit", consumes = APPLICATION_JSON_VALUE, produces = APPLICATION_JSON_VALUE)
     ResponseEntity<ApiResponse> deposit(@RequestBody DepositRequest request) {
-        return responseFrom(accountService.deposit(request));
+        return responseFrom(accountService.deposited(request));
     }
 
     @PostMapping(path = "withdraw", consumes = APPLICATION_JSON_VALUE, produces = APPLICATION_JSON_VALUE)
     ResponseEntity<ApiResponse> deposit(@RequestBody WithdrawRequest request) {
-        return responseFrom(accountService.withdraw(request));
+        return responseFrom(accountService.withdrawn(request));
     }
 
     @PostMapping(path = "transfer", consumes = APPLICATION_JSON_VALUE, produces = APPLICATION_JSON_VALUE)
     ResponseEntity<ApiResponse> transfer(@RequestBody TransferRequest request) {
-        return responseFrom(accountService.transfer(request));
+        return responseFrom(accountService.transferred(request));
     }
 
     @GetMapping(path = "balance", produces = APPLICATION_JSON_VALUE)

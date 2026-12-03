@@ -41,15 +41,15 @@ public class AccountService {
     /**
      * Checks if an account exists and create one if it doesn't.
      */
-    public ApiResponse create(@NonNull CreateAccountRequest request) {
+    public ApiResponse created(@NonNull CreateAccountRequest request) {
         log.info("Creating account: email={}", request.email());
 
         return invalidUser(request)
-            .orElseGet(() -> create(request.email()));
+            .orElseGet(() -> created(request.email()));
     }
 
     @Transactional
-    public ApiResponse deposit(@NonNull DepositRequest request) {
+    public ApiResponse deposited(@NonNull DepositRequest request) {
         return invalidAmount(request)
             .or(() -> invalidUser(request))
             .orElseGet(() -> updateInTransaction(request.email(),
@@ -63,7 +63,7 @@ public class AccountService {
     }
 
     @Transactional
-    public ApiResponse withdraw(@NonNull WithdrawRequest request) {
+    public ApiResponse withdrawn(@NonNull WithdrawRequest request) {
         return invalidAmount(request)
             .or(() -> invalidUser(request))
             .orElseGet(() -> updateInTransaction(request.email(),
@@ -79,11 +79,11 @@ public class AccountService {
     }
 
     @Transactional
-    public ApiResponse transfer(@NonNull TransferRequest request) {
+    public ApiResponse transferred(@NonNull TransferRequest request) {
         return invalidAmount(request)
             .or(() -> sameAccount(request))
             .or(() -> invalidUser(request))
-            .orElseGet(() -> transfer(request.emailFrom(), request.emailTo(), request.amount()));
+            .orElseGet(() -> transferred(request.emailFrom(), request.emailTo(), request.amount()));
     }
 
     public ApiResponse balance(@NonNull String email) {
@@ -103,7 +103,7 @@ public class AccountService {
     /**
      * The call is idempotent, so no transaction is needed.
      */
-    private ApiResponse create(@NonNull String email) {
+    private ApiResponse created(@NonNull String email) {
         if (accountRepository.existsById(email)) {
             return ApiResponse.accountExists();
         } else {
@@ -116,7 +116,7 @@ public class AccountService {
                                             Function<AccountEntity, Optional<ApiResponse>> check,
                                             Function<AccountEntity, AccountEntity> update,
                                             Function<AccountEntity, ApiResponse> response) {
-        return accountRepository.findById(email)
+        return accountRepository.findForUpdateByEmail(email)
             .map(a -> check.apply(a)
                 .orElseGet(() -> response.apply(accountRepository.save(update.apply(a)))))
             .orElseGet(() -> ApiResponse.accountNotFound(email));
@@ -127,26 +127,26 @@ public class AccountService {
      * withdrawal is possible. To avoid deadlocks, locking order is always the same, based on emails comparison for
      * simplicity, so the method does not look very pretty.
      */
-    private ApiResponse transfer(@NonNull String emailFrom, @NonNull String emailTo, @NonNull BigDecimal amount) {
+    private ApiResponse transferred(@NonNull String emailFrom, @NonNull String emailTo, @NonNull BigDecimal amount) {
         Optional<AccountEntity> from;
         Optional<AccountEntity> to;
         if (emailFrom.compareTo(emailTo) < 0) {
-            from = accountRepository.findById(emailFrom);
-            to = accountRepository.findById(emailTo);
+            from = accountRepository.findForUpdateByEmail(emailFrom);
+            to = accountRepository.findForUpdateByEmail(emailTo);
         } else {
-            to = accountRepository.findById(emailTo);
-            from = accountRepository.findById(emailFrom);
+            to = accountRepository.findForUpdateByEmail(emailTo);
+            from = accountRepository.findForUpdateByEmail(emailFrom);
         }
 
         return to
             .map(aTo -> from.map(aFrom -> aFrom.canWithdraw(amount)
-                    ? transfer(aFrom, aTo, amount)
+                    ? transferred(aFrom, aTo, amount)
                     : ApiResponse.insufficientFunds(emailFrom))
                 .orElseGet(() -> ApiResponse.accountNotFound(emailFrom)))
             .orElseGet(() -> ApiResponse.accountNotFound(emailTo));
     }
 
-    private ApiResponse transfer(AccountEntity aFrom, AccountEntity aTo, @NonNull BigDecimal amount) {
+    private ApiResponse transferred(AccountEntity aFrom, AccountEntity aTo, @NonNull BigDecimal amount) {
         accountRepository.save(aFrom.withdrawed(amount));
         accountRepository.save(aTo.deposited(amount));
         historyRepository.save(HistoryEntity.transferTo(aFrom.getEmail(), aTo.getEmail(), amount));

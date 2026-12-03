@@ -18,12 +18,12 @@ public class AccountTool {
 
     @Tool(description = "If a user asks for account creation, request for their email, and call this method.")
     public String createAnonymousAccount(String email) {
-        var response = userService.create(new CreateUserRequest("", "", email));
+        var response = userService.created(new CreateUserRequest("", "", email));
         if (response.statusCode() != HttpStatus.OK) {
             return response.message();
         }
 
-        return accountService.create(new CreateAccountRequest(email)).message();
+        return accountService.created(new CreateAccountRequest(email)).message();
     }
 
 }

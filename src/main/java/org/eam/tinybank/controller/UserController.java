@@ -27,12 +27,12 @@ class UserController implements RestSupport {
 
     @PostMapping(path = "create", consumes = APPLICATION_JSON_VALUE, produces = APPLICATION_JSON_VALUE)
     ResponseEntity<ApiResponse> create(@RequestBody CreateUserRequest request) {
-        return responseFrom(userService.create(request));
+        return responseFrom(userService.created(request));
     }
 
     @PatchMapping(path = "deactivate", produces = APPLICATION_JSON_VALUE)
     ResponseEntity<ApiResponse> deactivate(@RequestParam String email) {
-        return responseFrom(userService.deactivate(email));
+        return responseFrom(userService.deactivated(email));
     }
 
 }

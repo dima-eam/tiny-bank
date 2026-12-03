@@ -17,7 +17,7 @@ public class AccountRepositoryWithHistory {
 
     @NonNull
     public Optional<AccountEntity> byEmail(@NonNull String email) {
-        return repository.findById(email);
+        return repository.findForUpdateByEmail(email);
     }
 
     public void deposit(@NonNull AccountEntity entity, @NonNull BigDecimal amount) {
