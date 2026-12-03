@@ -73,9 +73,20 @@ public record ApiResponse(@NonNull String message, @NonNull Status status) {
         return new ApiResponse("Insufficient funds: %s".formatted(email), Status.FAILED);
     }
 
+    public static ApiResponse sameAccount(@NonNull String email) {
+        return new ApiResponse("Cannot transfer to the same account: email=%s".formatted(email), Status.FAILED);
+    }
+
     public static ApiResponse history(List<HistoryEntity> operations) {
         return new ApiResponse("History: %s".formatted(operations.stream().map(HistoryEntity::asString).toList()),
                                Status.SUCCESS);
+    }
+
+    /**
+     * Request could not be processed because it is malformed, e.g. invalid JSON, missing field or parameter.
+     */
+    public static ApiResponse invalidRequest(@NonNull Throwable exception) {
+        return new ApiResponse("Invalid request: %s".formatted(exception.getMessage()), Status.FAILED);
     }
 
     public static ApiResponse error(@NonNull Throwable exception) {

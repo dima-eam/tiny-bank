@@ -22,7 +22,7 @@ import org.eam.tinybank.api.TransferRequest;
 import org.eam.tinybank.api.WithdrawRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -302,8 +302,131 @@ class TinyBankTest {
             .andExpect(content().string(containsString("description=Withdraw: 10.00, amount=10.00")));
     }
 
+    /**
+     * Regression: deactivation used to save a new record keyed by the first name, leaving the user active.
+     */
+    @Test
+    void shouldDeclineOperationsForDeactivatedUser() throws Exception {
+        var email = createUserAndAccount();
+        var other = createUserAndAccount();
+        deposit(email, BigDecimal.TEN);
+
+        mockMvc.perform(patch("/api/user/deactivate?email=" + email))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("User was deactivated")));
+
+        mockMvc.perform(post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+                            .content(asString(new DepositRequest(email, BigDecimal.ONE))))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("User is inactive")));
+
+        mockMvc.perform(post("/api/account/withdraw").contentType(APPLICATION_JSON_VALUE)
+                            .content(asString(new WithdrawRequest(email, BigDecimal.ONE))))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("User is inactive")));
+
+        mockMvc.perform(post("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
+                            .content(asString(transferRequest(other, email, BigDecimal.ONE))))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("User is inactive")));
+
+        mockMvc.perform(get("/api/account/balance?email=" + email))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("User is inactive")));
+    }
+
+    /**
+     * Regression: an operation leaving exactly zero balance used to be declined as insufficient funds.
+     */
+    @Test
+    void shouldWithdrawAndTransferFullBalance() throws Exception {
+        var email1 = createUserAndAccount();
+        var email2 = createUserAndAccount();
+        var amount = BigDecimal.TEN.setScale(2, RoundingMode.HALF_UP);
+        deposit(email1, amount);
+
+        mockMvc.perform(post("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
+                            .content(asString(transferRequest(email1, email2, amount))))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Funds transferred")));
+
+        mockMvc.perform(post("/api/account/withdraw").contentType(APPLICATION_JSON_VALUE)
+                            .content(asString(new WithdrawRequest(email2, amount))))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Account was withdrawed: balance=0.00")));
+
+        mockMvc.perform(get("/api/account/balance?email=" + email1))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Balance: 0.00")));
+    }
+
+    /**
+     * Regression: transfer to the same account used to fail with 500 on a duplicate set element.
+     */
+    @Test
+    void shouldDeclineTransferToSameAccount() throws Exception {
+        var email = createUserAndAccount();
+        deposit(email, BigDecimal.TEN);
+
+        mockMvc.perform(post("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
+                            .content(asString(transferRequest(email, email, BigDecimal.ONE))))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("Cannot transfer to the same account")));
+
+        mockMvc.perform(get("/api/account/balance?email=" + email))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Balance: 10")));
+    }
+
+    /**
+     * Regression: malformed requests used to be answered with 500 INTERNAL SERVER ERROR.
+     */
+    @Test
+    void shouldReturnBadRequestForMalformedRequests() throws Exception {
+        var email = createUserAndAccount();
+
+        mockMvc.perform(post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+                            .content("{\"email\":\"%s\"}".formatted(email)))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("Invalid request")))
+            .andExpect(content().string(containsString("FAILED")));
+
+        mockMvc.perform(post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+                            .content("{\"email\":\"%s\",\"amount\":\"ten\"}".formatted(email)))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("Invalid request")));
+
+        mockMvc.perform(post("/api/user/create").contentType(APPLICATION_JSON_VALUE).content("{not json"))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("Invalid request")));
+
+        mockMvc.perform(get("/api/account/balance"))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("Invalid request")));
+    }
+
+    /**
+     * Creates a user and their account, and returns the email.
+     */
+    private String createUserAndAccount() throws Exception {
+        var userRequest = createUserRequest();
+        mockMvc.perform(post("/api/user/create").contentType(APPLICATION_JSON_VALUE).content(asString(userRequest)))
+            .andExpect(status().isOk());
+        mockMvc.perform(post("/api/account/create").contentType(APPLICATION_JSON_VALUE)
+                            .content(asString(new CreateAccountRequest(userRequest.email()))))
+            .andExpect(status().isOk());
+
+        return userRequest.email();
+    }
+
+    private void deposit(String email, BigDecimal amount) throws Exception {
+        mockMvc.perform(post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+                            .content(asString(new DepositRequest(email, amount))))
+            .andExpect(status().isOk());
+    }
+
     private static CreateUserRequest createUserRequest() {
-        return new CreateUserRequest("test", "test", RandomStringUtils.randomAlphabetic(10) + "@test.com");
+        return new CreateUserRequest("test", "test", RandomStringUtils.insecure().nextAlphabetic(10) + "@test.com");
     }
 
     private static TransferRequest transferRequest(String from, String to, BigDecimal amount) {

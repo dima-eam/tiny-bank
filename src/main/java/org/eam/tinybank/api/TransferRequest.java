@@ -12,10 +12,19 @@ public record TransferRequest(@NonNull String emailFrom, @NonNull String emailTo
 
     /**
      * {@inheritDoc}
+     * <p>
+     * NOTE that in the current flow {@link #sameAccount()} is called twice.
      */
     @Override
     public Set<String> emailsToCheck() {
-        return Set.of(emailFrom, emailTo);
+        return sameAccount() ? Set.of(emailFrom) : Set.of(emailFrom, emailTo);
+    }
+
+    /**
+     * Returns 'true' if both emails point to the same account, which is not a valid transfer.
+     */
+    public boolean sameAccount() {
+        return emailFrom.equals(emailTo);
     }
 
 }

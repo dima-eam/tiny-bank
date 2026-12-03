@@ -2,9 +2,9 @@
 
 services:
 
-    postgresml:
+    postgresql:
         image: pgvector/pgvector:pg18
-        container_name: postgresml
+        container_name: postgresql
         restart: always
         environment:
             POSTGRES_DB: account
@@ -32,6 +32,6 @@ services:
         ports:
             - "8080:8080"
         depends_on:
-            - postgresml
+            - postgresql
         environment:
             SPRING_PROFILES_ACTIVE: "docker"
