@@ -42,7 +42,7 @@ public class AccountEntity {
     }
 
     public boolean canWithdraw(@NonNull BigDecimal amount) {
-        return balance.subtract(amount).compareTo(BigDecimal.ZERO) > 0;
+        return balance.subtract(amount).compareTo(BigDecimal.ZERO) >= 0;
     }
 
 }

@@ -17,7 +17,7 @@ public interface AccountRepository extends CrudRepository<AccountEntity, String>
      * NOTE that this method must be called in the same transaction with update call.
      */
     @Override
-    @Lock(LockModeType.PESSIMISTIC_READ) // TODO test with two instances in Docker, compare performance to optimistic
+    @Lock(LockModeType.PESSIMISTIC_READ)
     @NonNull
     Optional<AccountEntity> findById(@NonNull String email);
 

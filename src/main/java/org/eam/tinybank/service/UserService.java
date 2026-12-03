@@ -30,7 +30,7 @@ public class UserService {
             .orElseGet(() -> create(UserEntity.from(request)));
     }
 
-    public ApiResponse deactivate(@NonNull String email) { // TODO transactional
+    public ApiResponse deactivate(@NonNull String email) {
         return userRepository.findById(email)
             .map(u -> userRepository.save(u.deactivated()))
             .map(u -> ApiResponse.deactivated())

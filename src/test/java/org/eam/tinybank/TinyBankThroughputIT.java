@@ -54,7 +54,7 @@ public class TinyBankThroughputIT {
 
         for (var i = 0; i < properties.getProfilesCount(); i++) {
             var userRequest = new CreateUserRequest("test", "test",
-                                                    "%s@test.com".formatted(RandomStringUtils.randomAlphabetic(8)));
+                                                    "%s@test.com".formatted(RandomStringUtils.insecure().nextAlphabetic(8)));
 
             var request = HttpRequest.newBuilder()
                 .uri(new URI("http://localhost:8080/api/user/create"))
@@ -74,7 +74,7 @@ public class TinyBankThroughputIT {
             Assertions.assertEquals(HttpStatus.OK.value(), response.statusCode());
 
             var depositRequest = new DepositRequest(userRequest.email(),
-                                                    BigDecimal.valueOf(RandomUtils.nextInt(5000, 10_000)));
+                                                    BigDecimal.valueOf(RandomUtils.insecure().randomInt(5000, 10_000)));
             request = HttpRequest.newBuilder()
                 .uri(new URI("http://localhost:8080/api/account/deposit"))
                 .header("Content-Type", "application/json")
@@ -101,9 +101,8 @@ public class TinyBankThroughputIT {
         while (count++ < total) {
             limiter.acquire();
             var started = System.currentTimeMillis();
-// TODO multithreaded deposit/withdraw/balance requests
-            var depositRequest = new DepositRequest(emails.get(RandomUtils.nextInt(0, emails.size())),
-                                                    BigDecimal.valueOf(RandomUtils.nextDouble(0, 100)));
+            var depositRequest = new DepositRequest(emails.get(RandomUtils.insecure().randomInt(0, emails.size())),
+                                                    BigDecimal.valueOf(RandomUtils.insecure().randomDouble(0, 100)));
             var request = HttpRequest.newBuilder()
                 .uri(new URI("http://localhost:8080/api/account/deposit"))
                 .header("Content-Type", "application/json")

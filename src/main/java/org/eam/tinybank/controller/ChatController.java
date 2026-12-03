@@ -2,6 +2,7 @@ package org.eam.tinybank.controller;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
+import jakarta.servlet.http.HttpSession;
 import java.time.Duration;
 import lombok.AllArgsConstructor;
 import lombok.SneakyThrows;
@@ -15,7 +16,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.WebSession;
 
 @Profile("ai")
 @RestController
@@ -32,7 +32,7 @@ public class ChatController {
 
     @SneakyThrows
     @PostMapping("inquire")
-    String create(@RequestParam String prompt, WebSession session) {
+    String create(@RequestParam String prompt, HttpSession session) {
         log.info("General inquiry: prompt={}", prompt);
 
         var response = chatClient.prompt()
@@ -47,7 +47,7 @@ public class ChatController {
 
     @SneakyThrows
     @GetMapping("history")
-    String history(@RequestParam String email, WebSession session) {
+    String history(@RequestParam String email, HttpSession session) {
         var sessionId = SESSION_CACHE.get(email, session::getId);
         log.info("Account history: email={}, sessionId={}", email, sessionId);
 

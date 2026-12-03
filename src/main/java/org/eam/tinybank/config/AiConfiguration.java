@@ -2,7 +2,7 @@ package org.eam.tinybank.config;
 
 import org.eam.tinybank.tool.AccountTool;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.client.advisor.PromptChatMemoryAdvisor;
+import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.chat.memory.repository.jdbc.JdbcChatMemoryRepository;
@@ -18,10 +18,10 @@ import org.springframework.context.annotation.Profile;
 public class AiConfiguration {
 
     @Bean
-    PromptChatMemoryAdvisor promptChatMemoryAdvisor(JdbcChatMemoryRepository jdbcChatMemoryRepository) {
-        return PromptChatMemoryAdvisor.builder(MessageWindowChatMemory.builder()
-                                                   .chatMemoryRepository(jdbcChatMemoryRepository)
-                                                   .build())
+    MessageChatMemoryAdvisor chatMemoryAdvisor(JdbcChatMemoryRepository jdbcChatMemoryRepository) {
+        return MessageChatMemoryAdvisor.builder(MessageWindowChatMemory.builder()
+                                                    .chatMemoryRepository(jdbcChatMemoryRepository)
+                                                    .build())
             .build();
     }
 
@@ -37,7 +37,7 @@ public class AiConfiguration {
 
     @Bean
     ChatClient bankClient(ChatModel chatModel,
-                          PromptChatMemoryAdvisor promptChatMemoryAdvisor,
+                          MessageChatMemoryAdvisor chatMemoryAdvisor,
                           AccountTool accountTool,
                           QuestionAnswerAdvisor qaAdvisor) {
         var systemPrompt = """
@@ -47,7 +47,7 @@ public class AiConfiguration {
 
         return ChatClient.builder(chatModel)
             .defaultTools(accountTool)
-            .defaultAdvisors(promptChatMemoryAdvisor, qaAdvisor)
+            .defaultAdvisors(chatMemoryAdvisor, qaAdvisor)
             .defaultSystem(systemPrompt)
             .build();
     }

@@ -1,21 +1,22 @@
 package org.eam.tinybank.util;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.SneakyThrows;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Encapsulates preconfigured shared instance of {@link ObjectMapper}, which doesn't fail on unknown properties.
+ * Encapsulates preconfigured shared instance of {@link JsonMapper}, which doesn't fail on unknown properties.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Jackson {
 
-    public static final ObjectMapper MAPPER = new ObjectMapper()
-        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+    public static final JsonMapper MAPPER = JsonMapper.builder()
+        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+        .build();
 
     @SneakyThrows
     public static <T> String asString(@NonNull T value) {

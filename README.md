@@ -1,4 +1,5 @@
 # Tiny Bank
+# Tiny Bank
 
 Simple bank REST API.
 
@@ -13,7 +14,7 @@ From a functional perspective, the following features are implemented:
 From a technical perspective:
 
 1. Functional web application that can be run locally.
-2. The application uses an in-memory H2 database, or persistent PostgresSQL database.
+2. The application uses an in-memory H2 database, or persistent PostgreSQL database.
 
 ## API Reference
 
@@ -38,19 +39,19 @@ The current implementation has six endpoints, allowing account management, getti
 1. `/api/account/create` - register user account in the system, using their email as primary identifier. If email is
    already used, returns a specific message.
 2. `/api/account/deposit` - increase account balance, and return current value, or error message if amount is invalid.
-3. `/api/account/withdraw`- decrease account balance, and return current value, or error message if amount is invalid or
-   an account has insufficient funds.
-4. `/api/account/transfer`- withdraw from one account and deposit another one. If the amount is invalid or the account.
-   has insufficient funds, returns a specific message.
-5. `/api/account/balance`- returns account balance, or error if user is inactive, or an account does not exist.
-6. `/api/account/history`- returns account history of transactions, **not paginated**, or error if user is inactive, or
+3. `/api/account/withdraw` - decrease account balance, and return current value, or error message if amount is invalid
+   or an account has insufficient funds.
+4. `/api/account/transfer` - withdraw from one account and deposit to another one. If the amount is invalid or the
+   account has insufficient funds, returns a specific message.
+5. `/api/account/balance` - returns account balance, or error if user is inactive, or an account does not exist.
+6. `/api/account/history` - returns account history of transactions, **not paginated**, or error if user is inactive, or
    the account does not exist.
 
 ## How to Run
 
 > First, make sure that you have JDK 21 installed, and both JAVA_HOME and runtime java point to Java 21.
 > 
-> Second, if using non-standard Docker env (e.g. Colima), you'll need to set the DOCKER_HOME env variable:
+> Second, if using non-standard Docker env (e.g. Colima), you'll need to set the DOCKER_HOST env variable:
 > 
 > export DOCKER_HOST="unix:///Users/<youruser>/.colima/default/docker.sock"
 
@@ -60,10 +61,10 @@ To build a "fat JAR" one can simply run Maven Wrapper from the project root dire
 ./mvnw clean package
 ```
 
-After a successful build, the JAR ias stored in _the target folder_ and can be run from terminal using
+After a successful build, the JAR is stored in _the target folder_ and can be run from terminal using
 
 ```
-java -jar target/demo-0.0.1-SNAPSHOT.jar
+java -jar target/tiny-bank-0.0.3-SNAPSHOT.jar
 ```
 
 To stop the app use Ctrl+C, as for any other console program.
@@ -73,26 +74,17 @@ Another way to launch the app is to simply run
 ## How to Test
 
 Having an application up and running, one can send JSON requests to the service endpoints because the current
-implementation has no Swagger or similar tools. The easiest way is to use Postman, Intellij plugin, or Intellij HTTP
+implementation has no Swagger or similar tools. The easiest way is to use Postman, IntelliJ plugin, or IntelliJ HTTP
 scratch:
 
-```js
-PUT
-http://localhost:8080/api/user/create
-    Content - Type
-:
-application / json
+```http
+POST http://localhost:8080/api/user/create
+Content-Type: application/json
 
 {
-    "firstname"
-:
-    "test",
-        "lastname"
-:
-    "test",
-        "email"
-:
-    "test@test.com"
+  "firstname": "test",
+  "lastname": "test",
+  "email": "test@test.com"
 }
 ```
 
@@ -106,10 +98,74 @@ Implementation has the following assumptions:
 1. By default, uses in-memory H2 storage with transaction support. To run with Postgres as DB, use `postgres` or
    `docker` Spring profiles, depending on running locally or in Docker.
 2. There are no complex input validations.
-3. REST endpoints are not secured, and there are no passwords for users (TODO Spring Security JWT/Oauth).
+3. REST endpoints are not secured, and there are no passwords for users (TODO Spring Security JWT/OAuth).
 4. REST endpoint calls are synchronous (TODO Reactor with backpressure test).
 5. String messages are hardcoded in place.
 6. There is no logging (TODO add Lombok log).
-7. There are no real integration tests, only MockMVC ones (TODO).
+7. There are no real integration tests, only MockMvc ones (TODO).
 8. History endpoint does not paginate results (TODO add sample web page).
 9. There are no Swagger or similar tools to ease testing (TODO add annotations etc.).
+
+## TODOs
+
+### AI
+
+1. Migrate AI chat memory to the Spring AI Session API. Since Spring AI 2.1.0, the chat memory API used in
+   [AiConfiguration](src/main/java/org/eam/tinybank/config/AiConfiguration.java) and
+   [ChatController](src/main/java/org/eam/tinybank/controller/ChatController.java) (`ChatMemory`,
+   `MessageWindowChatMemory`, `MessageChatMemoryAdvisor`, `JdbcChatMemoryRepository`) is deprecated for removal in
+   3.0.0. The replacements are `SessionAdvisors` / `SessionMemoryAdvisor` from `spring-ai-session-advisor` and
+   `JdbcSessionRepository` from `spring-ai-session-jdbc`. This is a redesign rather than a version bump: the session
+   repository keeps history in its own tables (`AI_SESSION`, `AI_SESSION_INDEX`, `AI_SESSION_EVENT`) instead of
+   `SPRING_AI_CHAT_MEMORY`, so existing chat history does not carry over, and the conversation id handling in
+   `ChatController` needs to be revisited.
+
+### Persistence and transactions
+
+2. Make user deactivation transactional ([UserService](src/main/java/org/eam/tinybank/service/UserService.java)
+   `deactivate`).
+3. Add a test that the transaction rolls back if an exception happens while writing history
+   ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
+4. Use a sequence instead of `GenerationType.IDENTITY` for history ids
+   ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
+5. Test pessimistic locking (`PESSIMISTIC_READ` on `findById`) with two service instances in Docker, and compare
+   performance to optimistic locking
+   ([AccountRepository](src/main/java/org/eam/tinybank/repository/AccountRepository.java)).
+6. Tune the connection pool for the `docker` profile
+   ([application-docker.properties](src/main/resources/application-docker.properties)).
+
+### Performance
+
+7. Compare history table performance with and without an index
+   ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
+8. Create an alternative user repository implementation using a query language, and compare performance using Docker
+   for both DB and service ([UserRepository](src/main/java/org/eam/tinybank/repository/UserRepository.java)).
+9. Send deposit/withdraw/balance requests from multiple threads in the throughput test
+   ([TinyBankThroughputIT](src/test/java/org/eam/tinybank/TinyBankThroughputIT.java)).
+
+### Architecture and code
+
+10. Evolve history into a separate microservice with Kafka
+    ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
+11. Move `@EnableJpaRepositories` and `@EnableTransactionManagement` from
+    [TinyBankApplication](src/main/java/org/eam/tinybank/TinyBankApplication.java) to a configuration class, when one
+    is created.
+12. Simplify `invalidUser` in [AccountService](src/main/java/org/eam/tinybank/service/AccountService.java), if possible.
+13. Add an anonymous status for accounts created by the AI assistant
+    ([AccountTool](src/main/java/org/eam/tinybank/tool/AccountTool.java) `createAnonymousAccount`).
+14. Add metrics ([pom.xml](pom.xml)).
+
+### Bugfix
+
+15. Concurrent updates of the same account may deadlock on PostgreSQL. `findById` in
+    [AccountRepository](src/main/java/org/eam/tinybank/repository/AccountRepository.java) takes a shared lock
+    (`PESSIMISTIC_READ`, i.e. `FOR SHARE`), so two transactions can both acquire it, and then each waits for the other
+    on update; PostgreSQL aborts one of them, and the client gets 500. H2 behaves differently, so the multithreaded
+    test passes. Likely fix: `PESSIMISTIC_WRITE` (`FOR UPDATE`), then verify with the throughput test against Postgres.
+16. Chat history conversations leak between sessions. `history` in
+    [ChatController](src/main/java/org/eam/tinybank/controller/ChatController.java) caches the session id of whoever
+    asks about an email first, so for the next 5 minutes anyone asking about the same email continues that
+    conversation. Also, the email is inserted unescaped into the vector store filter expression.
+17. History lookup by the AI assistant always finds nothing: the `QuestionAnswerAdvisor` in
+    [AiConfiguration](src/main/java/org/eam/tinybank/config/AiConfiguration.java) searches the `history_vector`
+    table, but nothing in the code writes account history to the vector store.

@@ -5,7 +5,6 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
-// TODO move annotations to config, when created
 @SpringBootApplication
 @EnableJpaRepositories
 @EnableTransactionManagement

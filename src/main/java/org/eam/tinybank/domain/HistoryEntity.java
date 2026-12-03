@@ -14,18 +14,16 @@ import lombok.NonNull;
 
 /**
  * Represents account history entry, as details of any account operation.
- * TODO transaction rollback test if an exception happens during history?
- * TODO evolve into history microservice with Kafka
  */
 @Entity
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Getter
 @EqualsAndHashCode
-public class HistoryEntity { // TODO compare performance with and without index
+public class HistoryEntity {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY) // TODO use seq
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     @NonNull
     private String email;

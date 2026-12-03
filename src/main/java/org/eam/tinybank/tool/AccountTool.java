@@ -19,7 +19,7 @@ public class AccountTool {
     private final UserService userService;
 
     @Tool(description = "If a user asks for account creation, request for their email, and call this method.")
-    public String createAnonymousAccount(String email) { // TODO add anon status for accounts
+    public String createAnonymousAccount(String email) {
         var response = userService.create(new CreateUserRequest("", "", email));
         if (response.statusCode() != HttpStatus.OK) {
             return response.message();

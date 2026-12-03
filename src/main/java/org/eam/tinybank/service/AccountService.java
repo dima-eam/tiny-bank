@@ -81,6 +81,7 @@ public class AccountService {
     @Transactional
     public ApiResponse transfer(@NonNull TransferRequest request) {
         return invalidAmount(request)
+            .or(() -> sameAccount(request))
             .or(() -> invalidUser(request))
             .orElseGet(() -> transfer(request.emailFrom(), request.emailTo(), request.amount()));
     }
@@ -154,6 +155,10 @@ public class AccountService {
         return ApiResponse.transferred(aFrom.getEmail(), aTo.getEmail());
     }
 
+    private static Optional<ApiResponse> sameAccount(TransferRequest request) {
+        return request.sameAccount() ? Optional.of(ApiResponse.sameAccount(request.emailFrom())) : Optional.empty();
+    }
+
     private static Optional<ApiResponse> invalidAmount(AmountValidateSupport request) {
         return request.validAmount() ? Optional.empty() : Optional.of(ApiResponse.invalidAmount(request.amount()));
     }
@@ -173,7 +178,7 @@ public class AccountService {
     /**
      * Checks user profile by email. If the profile is not found or inactive, it returns a corresponding response.
      */
-    private Optional<ApiResponse> invalidUser(String email) { // TODO simplify if possible
+    private Optional<ApiResponse> invalidUser(String email) {
         var user = userRepository.findById(email);
         var response = user.isEmpty() ? ApiResponse.userNotFound(email)
             : user.filter(UserEntity::inactive).map(u -> ApiResponse.inactive()).orElse(null);

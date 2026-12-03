@@ -1,6 +1,7 @@
 package org.eam.tinybank.api;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Set;
 import lombok.NonNull;
 
@@ -15,7 +16,14 @@ public record TransferRequest(@NonNull String emailFrom, @NonNull String emailTo
      */
     @Override
     public Set<String> emailsToCheck() {
-        return Set.of(emailFrom, emailTo);
+        return Set.copyOf(List.of(emailFrom, emailTo));
+    }
+
+    /**
+     * Returns 'true' if both emails point to the same account, which is not a valid transfer.
+     */
+    public boolean sameAccount() {
+        return emailFrom.equals(emailTo);
     }
 
 }
