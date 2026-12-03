@@ -1,5 +1,4 @@
 # Tiny Bank
-# Tiny Bank
 
 Simple bank REST API.
 
@@ -98,13 +97,13 @@ Implementation has the following assumptions:
 1. By default, uses in-memory H2 storage with transaction support. To run with Postgres as DB, use `postgres` or
    `docker` Spring profiles, depending on running locally or in Docker.
 2. There are no complex input validations.
-3. REST endpoints are not secured, and there are no passwords for users (TODO Spring Security JWT/OAuth).
-4. REST endpoint calls are synchronous (TODO Reactor with backpressure test).
+3. REST endpoints are not secured, and there are no passwords for users.
+4. REST endpoint calls are synchronous.
 5. String messages are hardcoded in place.
-6. There is no logging (TODO add Lombok log).
-7. There are no real integration tests, only MockMvc ones (TODO).
-8. History endpoint does not paginate results (TODO add sample web page).
-9. There are no Swagger or similar tools to ease testing (TODO add annotations etc.).
+6. Logging is limited to a few classes.
+7. There are no real integration tests, only MockMvc ones.
+8. History endpoint does not paginate results.
+9. There are no Swagger or similar tools to ease testing.
 
 ## TODOs
 
@@ -120,52 +119,61 @@ Implementation has the following assumptions:
    `SPRING_AI_CHAT_MEMORY`, so existing chat history does not carry over, and the conversation id handling in
    `ChatController` needs to be revisited.
 
+### API
+
+2. Secure the REST endpoints with Spring Security (JWT/OAuth), and add passwords for users.
+3. Paginate the history endpoint, and add a sample web page.
+4. Add Swagger/OpenAPI annotations to ease testing.
+5. Make the REST endpoint calls asynchronous with Reactor, and add a backpressure test.
+
 ### Persistence and transactions
 
-2. Make user deactivation transactional ([UserService](src/main/java/org/eam/tinybank/service/UserService.java)
+6. Make user deactivation transactional ([UserService](src/main/java/org/eam/tinybank/service/UserService.java)
    `deactivate`).
-3. Add a test that the transaction rolls back if an exception happens while writing history
+7. Add a test that the transaction rolls back if an exception happens while writing history
    ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
-4. Use a sequence instead of `GenerationType.IDENTITY` for history ids
+8. Use a sequence instead of `GenerationType.IDENTITY` for history ids
    ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
-5. Test pessimistic locking (`PESSIMISTIC_READ` on `findById`) with two service instances in Docker, and compare
+9. Test pessimistic locking (`PESSIMISTIC_READ` on `findById`) with two service instances in Docker, and compare
    performance to optimistic locking
    ([AccountRepository](src/main/java/org/eam/tinybank/repository/AccountRepository.java)).
-6. Tune the connection pool for the `docker` profile
-   ([application-docker.properties](src/main/resources/application-docker.properties)).
+10. Tune the connection pool for the `docker` profile
+    ([application-docker.properties](src/main/resources/application-docker.properties)).
 
 ### Performance
 
-7. Compare history table performance with and without an index
-   ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
-8. Create an alternative user repository implementation using a query language, and compare performance using Docker
-   for both DB and service ([UserRepository](src/main/java/org/eam/tinybank/repository/UserRepository.java)).
-9. Send deposit/withdraw/balance requests from multiple threads in the throughput test
-   ([TinyBankThroughputIT](src/test/java/org/eam/tinybank/TinyBankThroughputIT.java)).
+11. Compare history table performance with and without an index
+    ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
+12. Create an alternative user repository implementation using a query language, and compare performance using Docker
+    for both DB and service ([UserRepository](src/main/java/org/eam/tinybank/repository/UserRepository.java)).
+13. Send deposit/withdraw/balance requests from multiple threads in the throughput test
+    ([TinyBankThroughputIT](src/test/java/org/eam/tinybank/TinyBankThroughputIT.java)).
 
 ### Architecture and code
 
-10. Evolve history into a separate microservice with Kafka
+14. Evolve history into a separate microservice with Kafka
     ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
-11. Move `@EnableJpaRepositories` and `@EnableTransactionManagement` from
+15. Move `@EnableJpaRepositories` and `@EnableTransactionManagement` from
     [TinyBankApplication](src/main/java/org/eam/tinybank/TinyBankApplication.java) to a configuration class, when one
     is created.
-12. Simplify `invalidUser` in [AccountService](src/main/java/org/eam/tinybank/service/AccountService.java), if possible.
-13. Add an anonymous status for accounts created by the AI assistant
+16. Simplify `invalidUser` in [AccountService](src/main/java/org/eam/tinybank/service/AccountService.java), if possible.
+17. Add an anonymous status for accounts created by the AI assistant
     ([AccountTool](src/main/java/org/eam/tinybank/tool/AccountTool.java) `createAnonymousAccount`).
-14. Add metrics ([pom.xml](pom.xml)).
+18. Add metrics ([pom.xml](pom.xml)).
+19. Add logging with Lombok `@Slf4j` to the classes that have none yet.
+20. Add real integration tests that run against a started service and database, not only MockMvc ones.
 
 ### Bugfix
 
-15. Concurrent updates of the same account may deadlock on PostgreSQL. `findById` in
+21. Concurrent updates of the same account may deadlock on PostgreSQL. `findById` in
     [AccountRepository](src/main/java/org/eam/tinybank/repository/AccountRepository.java) takes a shared lock
     (`PESSIMISTIC_READ`, i.e. `FOR SHARE`), so two transactions can both acquire it, and then each waits for the other
     on update; PostgreSQL aborts one of them, and the client gets 500. H2 behaves differently, so the multithreaded
     test passes. Likely fix: `PESSIMISTIC_WRITE` (`FOR UPDATE`), then verify with the throughput test against Postgres.
-16. Chat history conversations leak between sessions. `history` in
+22. Chat history conversations leak between sessions. `history` in
     [ChatController](src/main/java/org/eam/tinybank/controller/ChatController.java) caches the session id of whoever
     asks about an email first, so for the next 5 minutes anyone asking about the same email continues that
     conversation. Also, the email is inserted unescaped into the vector store filter expression.
-17. History lookup by the AI assistant always finds nothing: the `QuestionAnswerAdvisor` in
+23. History lookup by the AI assistant always finds nothing: the `QuestionAnswerAdvisor` in
     [AiConfiguration](src/main/java/org/eam/tinybank/config/AiConfiguration.java) searches the `history_vector`
     table, but nothing in the code writes account history to the vector store.

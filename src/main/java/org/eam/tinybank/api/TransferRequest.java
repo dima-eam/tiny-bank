@@ -1,7 +1,6 @@
 package org.eam.tinybank.api;
 
 import java.math.BigDecimal;
-import java.util.List;
 import java.util.Set;
 import lombok.NonNull;
 
@@ -13,10 +12,12 @@ public record TransferRequest(@NonNull String emailFrom, @NonNull String emailTo
 
     /**
      * {@inheritDoc}
+     * <p>
+     * NOTE that in the current flow {@link #sameAccount()} is called twice.
      */
     @Override
     public Set<String> emailsToCheck() {
-        return Set.copyOf(List.of(emailFrom, emailTo));
+        return sameAccount() ? Set.of(emailFrom) : Set.of(emailFrom, emailTo);
     }
 
     /**

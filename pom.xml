@@ -26,6 +26,8 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- Spring AI is not part of Spring Boot, so importing its BOM here sets one version for all Spring AI
+            modules, so the Spring AI dependencies below can omit their versions and cannot end up on mismatched releases. -->
             <dependency>
                 <groupId>org.springframework.ai</groupId>
                 <artifactId>spring-ai-bom</artifactId>
@@ -150,7 +152,8 @@
                                     <inline>
                                         <files>
                                             <file>
-                                                <source>${project.build.directory}/${project.build.finalName}.jar</source>
+                                                <source>${project.build.directory}/${project.build.finalName}.jar
+                                                </source>
                                             </file>
                                         </files>
                                     </inline>
