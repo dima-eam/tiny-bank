@@ -25,13 +25,13 @@ services:
         environment:
             - OLLAMA_HOST=0.0.0.0
 
-    tiny-bank:
-        image: localhost:5000/tiny-bank:latest
-        container_name: tiny-bank
-        restart: always
-        ports:
-            - "8080:8080"
-        depends_on:
-            - postgresql
-        environment:
-            SPRING_PROFILES_ACTIVE: "docker"
+#    tiny-bank:
+#        image: localhost:5000/tiny-bank:latest
+#        container_name: tiny-bank
+#        restart: always
+#        ports:
+#            - "8080:8080"
+#        depends_on:
+#            - postgresql
+#        environment:
+#            SPRING_PROFILES_ACTIVE: "docker"

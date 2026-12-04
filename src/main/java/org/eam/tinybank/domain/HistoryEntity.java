@@ -1,6 +1,8 @@
 package org.eam.tinybank.domain;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -32,6 +34,7 @@ public class HistoryEntity {
     @NonNull
     private String description;
     @NonNull
+    @Enumerated(EnumType.STRING)
     private OperationType type;
     @NonNull
     private BigDecimal amount;

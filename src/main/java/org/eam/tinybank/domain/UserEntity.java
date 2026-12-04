@@ -31,8 +31,8 @@ public class UserEntity {
     private String firstname;
     @NonNull
     private String lastname;
-    @Enumerated(EnumType.STRING)
     @NonNull
+    @Enumerated(EnumType.STRING)
     private Status status;
     /**
      * Hibernate increments the version on every update, and the update fails if the version in the database is not the
