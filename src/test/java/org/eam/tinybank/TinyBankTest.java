@@ -18,6 +18,7 @@ import org.apache.commons.lang3.RandomStringUtils;
 import org.eam.tinybank.api.CreateAccountRequest;
 import org.eam.tinybank.api.CreateUserRequest;
 import org.eam.tinybank.api.DepositRequest;
+import org.eam.tinybank.api.EditUserRequest;
 import org.eam.tinybank.api.TransferRequest;
 import org.eam.tinybank.api.WithdrawRequest;
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,28 @@ class TinyBankTest extends AbstractPostgresTest {
         mockMvc.perform(patch("/api/user/deactivate?email=test@test.com"))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("User not found: email=test@test.com")));
+    }
+
+    @Test
+    void shouldEditUser() throws Exception {
+        var request = createUserRequest();
+        mockMvc.perform(post("/api/user/create").contentType(APPLICATION_JSON_VALUE).content(asString(request)))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/user/edit").contentType(APPLICATION_JSON_VALUE)
+                            .content(asString(new EditUserRequest("new", "name", request.email()))))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("User was edited")));
+
+        mockMvc.perform(patch("/api/user/edit").contentType(APPLICATION_JSON_VALUE)
+                            .content(asString(new EditUserRequest("new", "name", "test@test.com"))))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("User not found: email=test@test.com")));
+
+        mockMvc.perform(patch("/api/user/edit").contentType(APPLICATION_JSON_VALUE)
+                            .content("{\"firstname\":\"new\",\"email\":\"%s\"}".formatted(request.email())))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("Invalid request")));
     }
 
     /**
