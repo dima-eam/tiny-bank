@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Random;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import lombok.SneakyThrows;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
  * Tests ALL application endpoints and their possible outcomes, generating a random email for each test execution. Some
@@ -34,6 +36,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class TinyBankTest extends AbstractPostgresTest {
 
     private static final Random RANDOM = new Random();
+    private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
 
     @Autowired
     private MockMvc mockMvc;
@@ -123,35 +126,40 @@ class TinyBankTest extends AbstractPostgresTest {
         var amount = BigDecimal.ZERO;
         var depositRequest = new DepositRequest(userRequest.email(), amount);
         mockMvc.perform(
-                post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE).content(asString(depositRequest)))
+                postWithKey("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+                    .content(asString(depositRequest)))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("Invalid amount")));
 
         amount = randomAmount();
         depositRequest = new DepositRequest(userRequest.email(), amount);
         mockMvc.perform(
-                post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE).content(asString(depositRequest)))
+                postWithKey("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+                    .content(asString(depositRequest)))
             .andExpect(status().isOk())
             .andExpect(content().string(containsString("Account was deposited: balance=" + amount)));
 
         amount = amount.subtract(BigDecimal.TEN);
         var withdrawRequest = new WithdrawRequest(userRequest.email(), amount);
         mockMvc.perform(
-                post("/api/account/withdraw").contentType(APPLICATION_JSON_VALUE).content(asString(withdrawRequest)))
+                postWithKey("/api/account/withdraw").contentType(APPLICATION_JSON_VALUE)
+                    .content(asString(withdrawRequest)))
             .andExpect(status().isOk())
             .andExpect(content().string(containsString("Account was withdrawed: balance=10.00")));
 
         amount = BigDecimal.valueOf(1000).setScale(2, RoundingMode.HALF_UP);
         withdrawRequest = new WithdrawRequest(userRequest.email(), amount);
         mockMvc.perform(
-                post("/api/account/withdraw").contentType(APPLICATION_JSON_VALUE).content(asString(withdrawRequest)))
+                postWithKey("/api/account/withdraw").contentType(APPLICATION_JSON_VALUE)
+                    .content(asString(withdrawRequest)))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("Insufficient funds")));
 
         amount = BigDecimal.ZERO;
         withdrawRequest = new WithdrawRequest(userRequest.email(), amount);
         mockMvc.perform(
-                post("/api/account/withdraw").contentType(APPLICATION_JSON_VALUE).content(asString(withdrawRequest)))
+                postWithKey("/api/account/withdraw").contentType(APPLICATION_JSON_VALUE)
+                    .content(asString(withdrawRequest)))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("Invalid amount")));
     }
@@ -170,7 +178,8 @@ class TinyBankTest extends AbstractPostgresTest {
         var amount = randomAmount();
         var depositRequest = new DepositRequest(userRequest1.email(), amount);
         mockMvc.perform(
-                post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE).content(asString(depositRequest)))
+                postWithKey("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+                    .content(asString(depositRequest)))
             .andExpect(status().isOk());
 
         var userRequest2 = createUserRequest();
@@ -179,14 +188,14 @@ class TinyBankTest extends AbstractPostgresTest {
 
         var transferRequest = transferRequest(userRequest1.email(), userRequest2.email(), BigDecimal.TEN);
         mockMvc.perform( // Check error when no recipient account
-                post("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
+                postWithKey("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
                     .content(asString(transferRequest)))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("Account not found: email=%s".formatted(userRequest2.email()))));
 
         transferRequest = transferRequest(userRequest2.email(), userRequest1.email(), BigDecimal.TEN);
         mockMvc.perform( // check error when no sender account
-                post("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
+                postWithKey("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
                     .content(asString(transferRequest)))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("Account not found: email=%s".formatted(userRequest2.email()))));
@@ -198,7 +207,8 @@ class TinyBankTest extends AbstractPostgresTest {
 
         transferRequest = transferRequest(userRequest1.email(), userRequest2.email(), BigDecimal.TEN);
         mockMvc.perform(
-                post("/api/account/transfer").contentType(APPLICATION_JSON_VALUE).content(asString(transferRequest)))
+                postWithKey("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
+                    .content(asString(transferRequest)))
             .andExpect(status().isOk())
             .andExpect(content().string(containsString("Funds transferred: from=%s, to=%s"
                                                            .formatted(userRequest1.email(), userRequest2.email()))));
@@ -232,7 +242,8 @@ class TinyBankTest extends AbstractPostgresTest {
         var amount = BigDecimal.valueOf(100L);
         var depositRequest = new DepositRequest(userRequest.email(), amount);
         mockMvc.perform(
-                post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE).content(asString(depositRequest)))
+                postWithKey("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+                    .content(asString(depositRequest)))
             .andExpect(status().isOk());
 
         var deposits = CompletableFuture.runAsync(
@@ -260,13 +271,15 @@ class TinyBankTest extends AbstractPostgresTest {
         var amount = BigDecimal.valueOf(1000).setScale(2, RoundingMode.HALF_UP);
         var depositRequest = new DepositRequest(userRequest.email(), amount);
         mockMvc.perform(
-                post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE).content(asString(depositRequest)))
+                postWithKey("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+                    .content(asString(depositRequest)))
             .andExpect(status().isOk());
 
         amount = BigDecimal.TEN.setScale(2, RoundingMode.HALF_UP);
         var withdrawRequest = new WithdrawRequest(userRequest.email(), amount);
         mockMvc.perform(
-                post("/api/account/withdraw").contentType(APPLICATION_JSON_VALUE).content(asString(withdrawRequest)))
+                postWithKey("/api/account/withdraw").contentType(APPLICATION_JSON_VALUE)
+                    .content(asString(withdrawRequest)))
             .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/account/balance?email=%s".formatted(userRequest.email())))
@@ -292,17 +305,17 @@ class TinyBankTest extends AbstractPostgresTest {
             .andExpect(status().isOk())
             .andExpect(content().string(containsString("User was deactivated")));
 
-        mockMvc.perform(post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+        mockMvc.perform(postWithKey("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
                             .content(asString(new DepositRequest(email, BigDecimal.ONE))))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("User is inactive")));
 
-        mockMvc.perform(post("/api/account/withdraw").contentType(APPLICATION_JSON_VALUE)
+        mockMvc.perform(postWithKey("/api/account/withdraw").contentType(APPLICATION_JSON_VALUE)
                             .content(asString(new WithdrawRequest(email, BigDecimal.ONE))))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("User is inactive")));
 
-        mockMvc.perform(post("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
+        mockMvc.perform(postWithKey("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
                             .content(asString(transferRequest(other, email, BigDecimal.ONE))))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("User is inactive")));
@@ -322,12 +335,12 @@ class TinyBankTest extends AbstractPostgresTest {
         var amount = BigDecimal.TEN.setScale(2, RoundingMode.HALF_UP);
         deposit(email1, amount);
 
-        mockMvc.perform(post("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
+        mockMvc.perform(postWithKey("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
                             .content(asString(transferRequest(email1, email2, amount))))
             .andExpect(status().isOk())
             .andExpect(content().string(containsString("Funds transferred")));
 
-        mockMvc.perform(post("/api/account/withdraw").contentType(APPLICATION_JSON_VALUE)
+        mockMvc.perform(postWithKey("/api/account/withdraw").contentType(APPLICATION_JSON_VALUE)
                             .content(asString(new WithdrawRequest(email2, amount))))
             .andExpect(status().isOk())
             .andExpect(content().string(containsString("Account was withdrawed: balance=0.00")));
@@ -345,7 +358,7 @@ class TinyBankTest extends AbstractPostgresTest {
         var email = createUserAndAccount();
         deposit(email, BigDecimal.TEN);
 
-        mockMvc.perform(post("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
+        mockMvc.perform(postWithKey("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
                             .content(asString(transferRequest(email, email, BigDecimal.ONE))))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("Cannot transfer to the same account")));
@@ -362,13 +375,13 @@ class TinyBankTest extends AbstractPostgresTest {
     void shouldReturnBadRequestForMalformedRequests() throws Exception {
         var email = createUserAndAccount();
 
-        mockMvc.perform(post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+        mockMvc.perform(postWithKey("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
                             .content("{\"email\":\"%s\"}".formatted(email)))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("Invalid request")))
             .andExpect(content().string(containsString("FAILED")));
 
-        mockMvc.perform(post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+        mockMvc.perform(postWithKey("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
                             .content("{\"email\":\"%s\",\"amount\":\"ten\"}".formatted(email)))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("Invalid request")));
@@ -380,6 +393,85 @@ class TinyBankTest extends AbstractPostgresTest {
         mockMvc.perform(get("/api/account/balance"))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("Invalid request")));
+    }
+
+    /**
+     * Checks that a deposit and a transfer retried with the same idempotency key move money once, and the retry gets
+     * the saved response.
+     */
+    @Test
+    void shouldMoveMoneyOncePerIdempotencyKey() throws Exception {
+        var email1 = createUserAndAccount();
+        var email2 = createUserAndAccount();
+        var depositKey = UUID.randomUUID().toString();
+        var transferKey = UUID.randomUUID().toString();
+
+        for (var i = 0; i < 2; i++) {
+            mockMvc.perform(post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+                                .header(IDEMPOTENCY_KEY, depositKey)
+                                .content(asString(new DepositRequest(email1, BigDecimal.TEN))))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Account was deposited: balance=10.00")));
+
+            mockMvc.perform(post("/api/account/transfer").contentType(APPLICATION_JSON_VALUE)
+                                .header(IDEMPOTENCY_KEY, transferKey)
+                                .content(asString(transferRequest(email1, email2, BigDecimal.ONE))))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Funds transferred")));
+        }
+
+        mockMvc.perform(get("/api/account/balance?email=" + email1))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Balance: 9.00")));
+        mockMvc.perform(get("/api/account/balance?email=" + email2))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Balance: 1.00")));
+    }
+
+    /**
+     * Checks that a failed response is saved too, so a retry gets the same answer after the balance has changed, and
+     * that a key can't be used for a different request.
+     */
+    @Test
+    void shouldReturnSavedFailureAndDeclineReusedIdempotencyKey() throws Exception {
+        var email = createUserAndAccount();
+        var key = UUID.randomUUID().toString();
+        var withdrawRequest = new WithdrawRequest(email, BigDecimal.ONE);
+
+        mockMvc.perform(post("/api/account/withdraw").contentType(APPLICATION_JSON_VALUE)
+                            .header(IDEMPOTENCY_KEY, key)
+                            .content(asString(withdrawRequest)))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("Insufficient funds")));
+
+        deposit(email, BigDecimal.TEN);
+
+        mockMvc.perform(post("/api/account/withdraw").contentType(APPLICATION_JSON_VALUE)
+                            .header(IDEMPOTENCY_KEY, key)
+                            .content(asString(withdrawRequest)))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("Insufficient funds")));
+
+        mockMvc.perform(post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+                            .header(IDEMPOTENCY_KEY, key)
+                            .content(asString(new DepositRequest(email, BigDecimal.ONE))))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("Idempotency key was used for a different request")));
+
+        mockMvc.perform(post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+                            .header(IDEMPOTENCY_KEY, " ")
+                            .content(asString(new DepositRequest(email, BigDecimal.ONE))))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("Invalid idempotency key")));
+
+        mockMvc.perform(post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+                            .content(asString(new DepositRequest(email, BigDecimal.ONE))))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("Required request header 'Idempotency-Key'")));
+
+        mockMvc.perform(get("/api/account/balance?email=" + email))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Balance: 10")));
     }
 
     /**
@@ -397,9 +489,16 @@ class TinyBankTest extends AbstractPostgresTest {
     }
 
     private void deposit(String email, BigDecimal amount) throws Exception {
-        mockMvc.perform(post("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
+        mockMvc.perform(postWithKey("/api/account/deposit").contentType(APPLICATION_JSON_VALUE)
                             .content(asString(new DepositRequest(email, amount))))
             .andExpect(status().isOk());
+    }
+
+    /**
+     * POST to an endpoint that moves money, with a new idempotency key, as a client does for each new operation.
+     */
+    private static MockHttpServletRequestBuilder postWithKey(String path) {
+        return post(path).header(IDEMPOTENCY_KEY, UUID.randomUUID().toString());
     }
 
     private static CreateUserRequest createUserRequest() {
@@ -418,7 +517,7 @@ class TinyBankTest extends AbstractPostgresTest {
     private void callMultiple(String path, Object request) {
         for (var i = 0; i < 100; i++) {
             mockMvc.perform(
-                post("/api/account/" + path).contentType(APPLICATION_JSON_VALUE)
+                postWithKey("/api/account/" + path).contentType(APPLICATION_JSON_VALUE)
                     .content(asString(request)));
         }
     }

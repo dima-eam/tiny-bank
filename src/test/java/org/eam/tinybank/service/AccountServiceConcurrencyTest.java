@@ -7,6 +7,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -42,6 +44,8 @@ class AccountServiceConcurrencyTest extends AbstractPostgresTest {
     private UserService userService;
     @Autowired
     private AccountService accountService;
+    @Autowired
+    private IdempotencyService idempotencyService;
     @Autowired
     private JdbcClient jdbcClient;
 
@@ -86,6 +90,28 @@ class AccountServiceConcurrencyTest extends AbstractPostgresTest {
         assertTrue(failures.isEmpty());
         assertEquals(initial, balance(email1));
         assertEquals(initial, balance(email2));
+    }
+
+    /**
+     * Checks that concurrent retries of a deposit with the same idempotency key deposit once, and all of them get the
+     * same response. Retries wait in the key insert until the first request commits.
+     */
+    @Test
+    void shouldDepositOnceForConcurrentRetries() {
+        var email = createAccount(BigDecimal.ZERO);
+        var key = UUID.randomUUID().toString();
+        var request = new DepositRequest(email, BigDecimal.ONE);
+        var responses = new ConcurrentLinkedQueue<ApiResponse>();
+
+        var failures = runConcurrently(Collections.nCopies(THREADS, () -> {
+            var response = idempotencyService.once(key, request, () -> accountService.deposited(request));
+            responses.add(response);
+            return response;
+        }));
+
+        assertTrue(failures.isEmpty());
+        assertEquals(1, Set.copyOf(responses).size());
+        assertEquals(BigDecimal.ONE.setScale(SCALE, RoundingMode.FLOOR), balance(email));
     }
 
     /**

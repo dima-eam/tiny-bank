@@ -81,6 +81,20 @@ public record ApiResponse(@NonNull String message, @NonNull Status status) {
         return new ApiResponse("Cannot transfer to the same account: email=%s".formatted(email), Status.FAILED);
     }
 
+    public static ApiResponse invalidIdempotencyKey(int maxLength) {
+        return new ApiResponse("Invalid idempotency key: must be 1 to %d characters".formatted(maxLength),
+                               Status.FAILED);
+    }
+
+    /**
+     * The key was saved with a different request, so the client has a bug, e.g. it doesn't create a new key for each
+     * new operation.
+     */
+    public static ApiResponse idempotencyKeyReused(@NonNull String key) {
+        return new ApiResponse("Idempotency key was used for a different request: key=%s".formatted(key),
+                               Status.FAILED);
+    }
+
     public static ApiResponse history(List<HistoryEntity> operations) {
         return new ApiResponse("History: %s".formatted(operations.stream().map(HistoryEntity::asString).toList()),
                                Status.SUCCESS);

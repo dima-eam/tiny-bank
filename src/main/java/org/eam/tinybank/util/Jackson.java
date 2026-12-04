@@ -23,4 +23,9 @@ public final class Jackson {
         return MAPPER.writeValueAsString(Objects.requireNonNull(value, "Given value is null, can't serialize"));
     }
 
+    @SneakyThrows
+    public static <T> T fromString(@NonNull String json, @NonNull Class<T> type) {
+        return MAPPER.readValue(json, type);
+    }
+
 }

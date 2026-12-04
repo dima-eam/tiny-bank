@@ -10,6 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -77,6 +78,7 @@ public class TinyBankThroughputIT {
             request = HttpRequest.newBuilder()
                 .uri(new URI("http://localhost:8080/api/account/deposit"))
                 .header("Content-Type", "application/json")
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .POST(HttpRequest.BodyPublishers.ofByteArray(MAPPER.writeValueAsBytes(depositRequest)))
                 .build();
             response = client.send(request, HttpResponse.BodyHandlers.ofString());
@@ -105,6 +107,7 @@ public class TinyBankThroughputIT {
             var request = HttpRequest.newBuilder()
                 .uri(new URI("http://localhost:8080/api/account/deposit"))
                 .header("Content-Type", "application/json")
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .POST(HttpRequest.BodyPublishers.ofByteArray(MAPPER.writeValueAsBytes(depositRequest)))
                 .build();
             var response = client.send(request, HttpResponse.BodyHandlers.ofString());
