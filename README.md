@@ -52,6 +52,12 @@ The current implementation has six endpoints, allowing account management, getti
 6. `/api/account/history` - returns account history of transactions, **not paginated**, or error if user is inactive, or
    the account does not exist.
 
+Deposit, withdraw and transfer require an `Idempotency-Key` header. A client creates a new key, e.g. a UUID, for each
+operation, and sends the same key when it retries the operation, e.g. after a timeout. The first request with a key
+runs the operation and saves its response, even a failed one; a retry gets the saved response and moves no money. A
+retry with a different request body gets 400 BAD REQUEST. Keys never expire. The header is required, because
+without it the server can't tell a retry from a new operation with the same amount.
+
 ## How to Run
 
 > First, make sure that you have JDK 21 installed, and both JAVA_HOME and runtime java point to Java 21.
@@ -139,24 +145,22 @@ Implementation has the following assumptions:
    ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
 2. Use a sequence instead of `GenerationType.IDENTITY` for history ids, and enable Hibernate batch inserts
    ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
-3. Idempotency keys: an `Idempotency-Key` header, a unique constraint, `INSERT … ON CONFLICT DO NOTHING` to prevent
-   double charging when a client retries.
-4. Schema hardening as further Flyway migrations: `NUMERIC(19,4)` money, `CHECK (balance >= 0)`, foreign keys,
+3. Schema hardening as further Flyway migrations: `NUMERIC(19,4)` money, `CHECK (balance >= 0)`, foreign keys,
    `timestamptz`.
-5. Tune the connection pool for the `docker` profile
+4. Tune the connection pool for the `docker` profile
    ([application-docker.properties](src/main/resources/application-docker.properties)).
-6. Several accounts per user: user → accounts relation with a foreign key, and an endpoint listing users with their
+5. Several accounts per user: user → accounts relation with a foreign key, and an endpoint listing users with their
    accounts that avoids N+1 queries.
-7. Account statement endpoint: per-type totals and a running balance for a date range, written as plain SQL with
+6. Account statement endpoint: per-type totals and a running balance for a date range, written as plain SQL with
    `JdbcClient` and returned as a DTO projection.
-8. `WHERE` vs `HAVING` on history grouped by account:
+7. `WHERE` vs `HAVING` on history grouped by account:
    - `WHERE` wins: totals of a single account. The account filter works in both clauses, but `WHERE` uses the index
      and groups only that account's rows, while `HAVING` groups the whole table first; compare the `EXPLAIN` plans.
    - `HAVING` wins: accounts with more than N operations. A filter on an aggregate can't be written in `WHERE` at all.
-9. History search with optional filters (type, amount range, date range) built as a dynamic query.
-10. Audit log of failed operations that survives the business transaction rollback (`REQUIRES_NEW`).
-11. Created/updated timestamps on entities via JPA auditing, replacing the epoch `Long` in history.
-12. Repository tests against PostgreSQL in Testcontainers instead of H2, asserting the number of executed queries.
+8. History search with optional filters (type, amount range, date range) built as a dynamic query.
+9. Audit log of failed operations that survives the business transaction rollback (`REQUIRES_NEW`).
+10. Created/updated timestamps on entities via JPA auditing, replacing the epoch `Long` in history.
+11. Repository tests against PostgreSQL in Testcontainers instead of H2, asserting the number of executed queries.
 
 ### Performance
 
