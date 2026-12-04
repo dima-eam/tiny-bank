@@ -24,12 +24,16 @@ second. This was done to avoid potential problems when creating both atomically.
 
 ### User API
 
-The current implementation has two endpoints, allowing user creation and deactivation (but no reactivation).
+The current implementation has three endpoints, allowing user creation, editing and deactivation (but no reactivation).
 
 1. `/api/user/create` - register user in the system, using their email as primary identifier. If email is already used
    or invalid, returns a specific message (even for a deactivated user).
-2. `/api/user/deactivate` - deactivates user record, but does not delete it. All following operations with the user
+2. `/api/user/edit` - changes first and last name of the user, but not the email or status.
+3. `/api/user/deactivate` - deactivates user record, but does not delete it. All following operations with the user
    account are declined.
+
+User changes are protected by optimistic locking (`@Version`): if two requests change the same user at the same time,
+the one that commits second gets 409 CONFLICT and can be repeated, instead of overwriting the first one.
 
 ### Account API
 

@@ -5,6 +5,7 @@ import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 import lombok.AllArgsConstructor;
 import org.eam.tinybank.api.ApiResponse;
 import org.eam.tinybank.api.CreateUserRequest;
+import org.eam.tinybank.api.EditUserRequest;
 import org.eam.tinybank.service.UserService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -15,8 +16,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Encapsulates endpoints for user operations, such as create and deactivate. NOTE that there are only two possible HTTP
- * statuses in responses: 200 OK and 400 BAD REQUEST, even though 201 CREATED might be useful.
+ * Encapsulates endpoints for user operations, such as create, edit and deactivate. NOTE that responses have HTTP status
+ * 200 OK or 400 BAD REQUEST, even though 201 CREATED might be useful, and 409 CONFLICT when another request changed
+ * the same user at the same time.
  */
 @RestController
 @RequestMapping("/api/user")
@@ -28,6 +30,11 @@ class UserController implements RestSupport {
     @PostMapping(path = "create", consumes = APPLICATION_JSON_VALUE, produces = APPLICATION_JSON_VALUE)
     ResponseEntity<ApiResponse> create(@RequestBody CreateUserRequest request) {
         return responseFrom(userService.created(request));
+    }
+
+    @PatchMapping(path = "edit", consumes = APPLICATION_JSON_VALUE, produces = APPLICATION_JSON_VALUE)
+    ResponseEntity<ApiResponse> edit(@RequestBody EditUserRequest request) {
+        return responseFrom(userService.edited(request));
     }
 
     @PatchMapping(path = "deactivate", produces = APPLICATION_JSON_VALUE)

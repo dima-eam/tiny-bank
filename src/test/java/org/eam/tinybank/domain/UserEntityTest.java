@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.eam.tinybank.api.CreateUserRequest;
+import org.eam.tinybank.api.EditUserRequest;
 import org.junit.jupiter.api.Test;
 
 class UserEntityTest {
@@ -19,6 +20,17 @@ class UserEntityTest {
         assertEquals("user@test.com", deactivated.getEmail());
         assertEquals("first", deactivated.getFirstname());
         assertEquals("last", deactivated.getLastname());
+    }
+
+    @Test
+    void shouldKeepEmailAndStatusWhenEdited() {
+        var user = UserEntity.from(new CreateUserRequest("first", "last", "user@test.com")).deactivated();
+
+        var edited = user.edited(new EditUserRequest("new", "name", "user@test.com"));
+        assertTrue(edited.inactive());
+        assertEquals("user@test.com", edited.getEmail());
+        assertEquals("new", edited.getFirstname());
+        assertEquals("name", edited.getLastname());
     }
 
 }

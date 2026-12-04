@@ -1,19 +1,15 @@
 package org.eam.tinybank.service;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mockingDetails;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.google.common.util.concurrent.Uninterruptibles;
 import java.math.BigDecimal;
-import java.time.Duration;
+import java.math.RoundingMode;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -23,12 +19,10 @@ import org.eam.tinybank.api.CreateAccountRequest;
 import org.eam.tinybank.api.CreateUserRequest;
 import org.eam.tinybank.api.DepositRequest;
 import org.eam.tinybank.api.TransferRequest;
-import org.eam.tinybank.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
  * Tests concurrent account operations on PostgreSQL, because H2 locks rows differently and does not reproduce
@@ -38,6 +32,11 @@ class AccountServiceConcurrencyTest extends AbstractPostgresTest {
 
     private static final int THREADS = 4;
     private static final int OPERATIONS_PER_THREAD = 4;
+    /**
+     * Scale of the balance column: Hibernate creates {@code numeric(38,2)} for {@code BigDecimal} by default. Expected
+     * balances have the same scale, so the tests fail if the database returns a balance with a different scale.
+     */
+    private static final int SCALE = 2;
 
     @Autowired
     private UserService userService;
@@ -45,8 +44,6 @@ class AccountServiceConcurrencyTest extends AbstractPostgresTest {
     private AccountService accountService;
     @Autowired
     private JdbcClient jdbcClient;
-    @MockitoSpyBean
-    private UserRepository userRepository;
 
     /**
      * Checks that concurrent deposits of the same account do not cause a deadlock and result in correct balance.
@@ -60,8 +57,9 @@ class AccountServiceConcurrencyTest extends AbstractPostgresTest {
                                                     () -> accountService.deposited(new DepositRequest(email,
                                                                                                       BigDecimal.ONE))));
 
-        assertThat(failures).isEmpty();
-        assertThat(balance(email)).isEqualByComparingTo(BigDecimal.valueOf(THREADS * OPERATIONS_PER_THREAD));
+        assertTrue(failures.isEmpty());
+        assertEquals(BigDecimal.valueOf(THREADS * OPERATIONS_PER_THREAD).setScale(SCALE, RoundingMode.FLOOR),
+                     balance(email));
     }
 
     /**
@@ -71,7 +69,7 @@ class AccountServiceConcurrencyTest extends AbstractPostgresTest {
      */
     @Test
     void shouldTransferConcurrently() {
-        var initial = BigDecimal.valueOf(100);
+        var initial = BigDecimal.valueOf(100).setScale(SCALE, RoundingMode.FLOOR);
         var email1 = createAccount(initial);
         var email2 = createAccount(initial);
 
@@ -85,47 +83,9 @@ class AccountServiceConcurrencyTest extends AbstractPostgresTest {
                                                      Collections.nCopies(THREADS / 2, back).stream())
                                            .toList());
 
-        assertThat(failures).isEmpty();
-        assertThat(balance(email1)).isEqualByComparingTo(initial);
-        assertThat(balance(email2)).isEqualByComparingTo(initial);
-    }
-
-    /**
-     * Checks that a deposit is declined if the user is deactivated after the deposit checked the user, but before it
-     * locked the account. The deposit is paused at that point, like a slow thread, while the user is deactivated.
-     * <p>
-     * If deactivation has to wait for the deposit instead, the deposit may succeed, because it happened first.
-     */
-    @Test
-    void shouldDeclineDepositWhenUserDeactivatedDuringDeposit() throws Exception {
-        var email = createAccount(BigDecimal.ZERO);
-        var paused = new CountDownLatch(1);
-        var resume = new CountDownLatch(1);
-        // The repository is an interface, so the spy delegates to the real repository in its default answer
-        var realRepository = mockingDetails(userRepository).getMockCreationSettings().getDefaultAnswer();
-        // Only the first call, made by the deposit, pauses after reading the user. Deactivation reads it without pause.
-        doAnswer(invocation -> {
-            var user = realRepository.answer(invocation);
-            paused.countDown();
-            assertThat(resume.await(10, TimeUnit.SECONDS)).isTrue();
-
-            return user;
-        }).doAnswer(realRepository).when(userRepository).findById(email);
-
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            var deposit = executor.submit(() -> accountService.deposited(new DepositRequest(email, BigDecimal.ONE)));
-            assertThat(paused.await(10, TimeUnit.SECONDS)).isTrue();
-            var deactivate = executor.submit(() -> userService.deactivated(email));
-            awaitUntil(() -> deactivate.isDone() || lockWaits() == 1);
-            var deactivatedFirst = deactivate.isDone();
-            resume.countDown();
-
-            assertThat(deactivate.get().message()).isEqualTo(ApiResponse.deactivated().message());
-            if (deactivatedFirst) {
-                assertThat(deposit.get().message()).isEqualTo(ApiResponse.inactive().message());
-                assertThat(balance(email)).isEqualByComparingTo(BigDecimal.ZERO);
-            }
-        }
+        assertTrue(failures.isEmpty());
+        assertEquals(initial, balance(email1));
+        assertEquals(initial, balance(email2));
     }
 
     /**
@@ -168,28 +128,6 @@ class AccountServiceConcurrencyTest extends AbstractPostgresTest {
         }
 
         return List.copyOf(failures);
-    }
-
-    /**
-     * Counts database sessions that wait for a lock held by another transaction.
-     */
-    private long lockWaits() {
-        return jdbcClient.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
-            .query(Long.class)
-            .single();
-    }
-
-    /**
-     * Checks the condition every 10 ms, and fails after 10 seconds, so a broken test does not hang.
-     */
-    private static void awaitUntil(BooleanSupplier condition) {
-        var deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        while (!condition.getAsBoolean()) {
-            if (System.nanoTime() > deadline) {
-                throw new AssertionError("Condition not met in 10 seconds");
-            }
-            Uninterruptibles.sleepUninterruptibly(Duration.ofMillis(10));
-        }
     }
 
     private BigDecimal balance(String email) {

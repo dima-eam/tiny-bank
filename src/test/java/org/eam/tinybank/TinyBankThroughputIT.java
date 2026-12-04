@@ -1,6 +1,5 @@
 package org.eam.tinybank;
 
-import static org.assertj.core.api.Fail.fail;
 import static org.eam.tinybank.util.Jackson.MAPPER;
 
 import com.google.common.util.concurrent.RateLimiter;
@@ -110,7 +109,7 @@ public class TinyBankThroughputIT {
                 .build();
             var response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != HttpStatus.OK.value()) {
-                fail("Service call failed: response={}", response.body());
+                Assertions.fail("Service call failed: response=" + response.body());
             }
 
             if (count % 100 == 0) {

@@ -33,6 +33,10 @@ public record ApiResponse(@NonNull String message, @NonNull Status status) {
         return new ApiResponse("User was deactivated", Status.SUCCESS);
     }
 
+    public static ApiResponse edited() {
+        return new ApiResponse("User was edited", Status.SUCCESS);
+    }
+
     public static ApiResponse deposited(@NonNull BigDecimal balance) {
         return new ApiResponse("Account was deposited: balance=%s".formatted(balance.toPlainString()), Status.SUCCESS);
     }
@@ -89,6 +93,13 @@ public record ApiResponse(@NonNull String message, @NonNull Status status) {
         return new ApiResponse("Invalid request: %s".formatted(exception.getMessage()), Status.FAILED);
     }
 
+    /**
+     * Data was changed by another request after this request read it, so nothing was saved.
+     */
+    public static ApiResponse conflict() {
+        return new ApiResponse("Data was changed by another request, try again", Status.CONFLICT);
+    }
+
     public static ApiResponse error(@NonNull Throwable exception) {
         return new ApiResponse(exception.getMessage(), Status.ERROR);
     }
@@ -101,6 +112,7 @@ public record ApiResponse(@NonNull String message, @NonNull Status status) {
             case SUCCESS -> HttpStatus.OK;
             case ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
             case FAILED -> HttpStatus.BAD_REQUEST;
+            case CONFLICT -> HttpStatus.CONFLICT;
         };
     }
 
@@ -113,6 +125,10 @@ public record ApiResponse(@NonNull String message, @NonNull Status status) {
          * Failed to process due to wrong request parameters
          */
         FAILED,
+        /**
+         * Failed because another request changed the same data at the same time, can be repeated
+         */
+        CONFLICT,
         /**
          * Failed due to exception/unexpected error
          */
