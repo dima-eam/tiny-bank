@@ -14,6 +14,8 @@ From a technical perspective:
 
 1. Functional web application that can be run locally.
 2. The application uses an in-memory H2 database, or persistent PostgreSQL database.
+3. The database schema is created by Flyway migrations in [db/migration](src/main/resources/db/migration), and
+   Hibernate only checks that the entities match it.
 
 ## API Reference
 
@@ -133,34 +135,28 @@ Implementation has the following assumptions:
 
 ### Persistence and transactions
 
-1. Make user deactivation transactional ([UserService](src/main/java/org/eam/tinybank/service/UserService.java)
-   `deactivate`).
-2. Add a test that the transaction rolls back if an exception happens while writing history
+1. Add a test that the transaction rolls back if an exception happens while writing history
    ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
-3. Use a sequence instead of `GenerationType.IDENTITY` for history ids, and enable Hibernate batch inserts
+2. Use a sequence instead of `GenerationType.IDENTITY` for history ids, and enable Hibernate batch inserts
    ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
-4. Test pessimistic locking (`PESSIMISTIC_READ` on `findById`) with two service instances in Docker, and compare
-   performance to optimistic locking.
-5. Atomic conditional `UPDATE`, plus `@Version` optimistic locking as a comparison
-   ([AccountRepository](src/main/java/org/eam/tinybank/repository/AccountRepository.java)).
-6. Idempotency keys: an `Idempotency-Key` header, a unique constraint, `INSERT … ON CONFLICT DO NOTHING` to prevent
+3. Idempotency keys: an `Idempotency-Key` header, a unique constraint, `INSERT … ON CONFLICT DO NOTHING` to prevent
    double charging when a client retries.
-7. Flyway migrations instead of `ddl-auto=create`: `NUMERIC(19,4)` money, `CHECK (balance >= 0)`, foreign keys,
+4. Schema hardening as further Flyway migrations: `NUMERIC(19,4)` money, `CHECK (balance >= 0)`, foreign keys,
    `timestamptz`.
-8. Tune the connection pool for the `docker` profile
+5. Tune the connection pool for the `docker` profile
    ([application-docker.properties](src/main/resources/application-docker.properties)).
-9. Several accounts per user: user → accounts relation with a foreign key, and an endpoint listing users with their
+6. Several accounts per user: user → accounts relation with a foreign key, and an endpoint listing users with their
    accounts that avoids N+1 queries.
-10. Account statement endpoint: per-type totals and a running balance for a date range, written as plain SQL with
-    `JdbcClient` and returned as a DTO projection.
-11. `WHERE` vs `HAVING` on history grouped by account:
-    - `WHERE` wins: totals of a single account. The account filter works in both clauses, but `WHERE` uses the index
-      and groups only that account's rows, while `HAVING` groups the whole table first; compare the `EXPLAIN` plans.
-    - `HAVING` wins: accounts with more than N operations. A filter on an aggregate can't be written in `WHERE` at all.
-12. History search with optional filters (type, amount range, date range) built as a dynamic query.
-13. Audit log of failed operations that survives the business transaction rollback (`REQUIRES_NEW`).
-14. Created/updated timestamps on entities via JPA auditing, replacing the epoch `Long` in history.
-15. Repository tests against PostgreSQL in Testcontainers instead of H2, asserting the number of executed queries.
+7. Account statement endpoint: per-type totals and a running balance for a date range, written as plain SQL with
+   `JdbcClient` and returned as a DTO projection.
+8. `WHERE` vs `HAVING` on history grouped by account:
+   - `WHERE` wins: totals of a single account. The account filter works in both clauses, but `WHERE` uses the index
+     and groups only that account's rows, while `HAVING` groups the whole table first; compare the `EXPLAIN` plans.
+   - `HAVING` wins: accounts with more than N operations. A filter on an aggregate can't be written in `WHERE` at all.
+9. History search with optional filters (type, amount range, date range) built as a dynamic query.
+10. Audit log of failed operations that survives the business transaction rollback (`REQUIRES_NEW`).
+11. Created/updated timestamps on entities via JPA auditing, replacing the epoch `Long` in history.
+12. Repository tests against PostgreSQL in Testcontainers instead of H2, asserting the number of executed queries.
 
 ### Performance
 
