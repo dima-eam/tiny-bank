@@ -116,6 +116,9 @@ Implementation has the following assumptions:
 7. There are no real integration tests, only MockMvc ones.
 8. History endpoint does not paginate results.
 9. There are no Swagger or similar tools to ease testing.
+10. History is written with Spring Data domain events: account methods add history records, the repository publishes
+    them on save, and [HistoryListener](src/main/java/org/eam/tinybank/repository/HistoryListener.java) saves them in
+    the same transaction, see [WithHistory](src/main/java/org/eam/tinybank/domain/WithHistory.java).
 
 ## TODOs
 
