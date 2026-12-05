@@ -14,7 +14,6 @@ import org.eam.tinybank.api.TransferRequest;
 import org.eam.tinybank.api.UserValidateSupport;
 import org.eam.tinybank.api.WithdrawRequest;
 import org.eam.tinybank.domain.AccountEntity;
-import org.eam.tinybank.domain.HistoryEntity;
 import org.eam.tinybank.domain.UserEntity;
 import org.eam.tinybank.repository.AccountRepository;
 import org.eam.tinybank.repository.HistoryRepository;
@@ -55,11 +54,7 @@ public class AccountService {
             .orElseGet(() -> updateInTransaction(request.email(),
                                                  a -> Optional.empty(),
                                                  a -> a.deposited(request.amount()),
-                                                 a -> {
-                                                     historyRepository.save(
-                                                         HistoryEntity.deposit(a.getEmail(), request.amount()));
-                                                     return ApiResponse.deposited(a.getBalance());
-                                                 }));
+                                                 a -> ApiResponse.deposited(a.getBalance())));
     }
 
     @Transactional
@@ -71,11 +66,7 @@ public class AccountService {
                                                      ? Optional.empty()
                                                      : Optional.of(ApiResponse.insufficientFunds(a.getEmail())),
                                                  a -> a.withdrawed(request.amount()),
-                                                 a -> {
-                                                     historyRepository.save(
-                                                         HistoryEntity.withdraw(a.getEmail(), request.amount()));
-                                                     return ApiResponse.withdrawed(a.getBalance());
-                                                 }));
+                                                 a -> ApiResponse.withdrawed(a.getBalance())));
     }
 
     @Transactional
@@ -147,10 +138,8 @@ public class AccountService {
     }
 
     private ApiResponse transferred(AccountEntity aFrom, AccountEntity aTo, @NonNull BigDecimal amount) {
-        accountRepository.save(aFrom.withdrawed(amount));
-        accountRepository.save(aTo.deposited(amount));
-        historyRepository.save(HistoryEntity.transferTo(aFrom.getEmail(), aTo.getEmail(), amount));
-        historyRepository.save(HistoryEntity.receiveFrom(aTo.getEmail(), aFrom.getEmail(), amount));
+        accountRepository.save(aFrom.transferredTo(aTo.getEmail(), amount));
+        accountRepository.save(aTo.receivedFrom(aFrom.getEmail(), amount));
 
         return ApiResponse.transferred(aFrom.getEmail(), aTo.getEmail());
     }
