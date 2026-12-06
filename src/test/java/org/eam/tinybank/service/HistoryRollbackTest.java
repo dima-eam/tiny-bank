@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockingDetails;
 
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.eam.tinybank.AbstractPostgresTest;
@@ -38,6 +39,8 @@ class HistoryRollbackTest extends AbstractPostgresTest {
     private AccountService accountService;
     @Autowired
     private AccountRepository accountRepository;
+    @Autowired
+    private EntityManager entityManager;
 
     @Test
     void shouldRollBackDepositWhenHistoryFails() {
@@ -88,12 +91,15 @@ class HistoryRollbackTest extends AbstractPostgresTest {
     }
 
     /**
-     * Saves the history record, then fails, as if something went wrong after the insert.
+     * Saves the history record, then fails, as if something went wrong after the insert. Hibernate inserts history on
+     * flush, because ids come from a sequence, so the answer flushes to send the account update and the insert to the
+     * database before it fails.
      */
     private Answer<?> savedThenFailed() {
         var saved = saved();
         return invocation -> {
             saved.answer(invocation);
+            entityManager.flush();
 
             throw new HistoryFailure();
         };
