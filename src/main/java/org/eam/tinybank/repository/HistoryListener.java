@@ -24,7 +24,7 @@ public class HistoryListener {
     private final HistoryRepository historyRepository;
 
     @EventListener
-    @Transactional(propagation = Propagation.MANDATORY)
+    @Transactional(propagation = Propagation.MANDATORY) // requires an existing transaction
     public void recorded(@NonNull HistoryEntity entry) {
         historyRepository.save(entry);
     }
