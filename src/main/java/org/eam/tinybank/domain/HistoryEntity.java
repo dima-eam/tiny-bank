@@ -6,6 +6,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.SequenceGenerator;
 import java.math.BigDecimal;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -24,8 +25,12 @@ import lombok.NonNull;
 @EqualsAndHashCode
 public class HistoryEntity {
 
+    /**
+     * Hibernate takes ids from the sequence 50 at a time, so it can insert records in batches, see the V3 migration.
+     */
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "history_entity_seq")
+    @SequenceGenerator(name = "history_entity_seq", sequenceName = "history_entity_seq") // uses default size of 50
     private Long id;
     @NonNull
     private String email;

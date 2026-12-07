@@ -119,6 +119,11 @@ Implementation has the following assumptions:
 10. History is written with Spring Data domain events: account methods add history records, the repository publishes
     them on save, and [HistoryListener](src/main/java/org/eam/tinybank/repository/HistoryListener.java) saves them in
     the same transaction, see [WithHistory](src/main/java/org/eam/tinybank/domain/WithHistory.java).
+11. History ids come from a sequence, not an identity column, so Hibernate can insert history in JDBC batches, e.g. a
+    transfer sends its two history records in one batch. With identity, the database assigns the id on insert, so
+    Hibernate inserts each record at once to read its id. Hibernate takes 50 ids per sequence call, so ids have gaps
+    after a restart. The [V3 migration](src/main/java/db/migration/V3__history_sequence.java) is written in Java,
+    because the sequence must start after the existing ids, and plain SQL cannot do it on both H2 and PostgreSQL.
 
 ## TODOs
 
@@ -144,26 +149,22 @@ Implementation has the following assumptions:
 
 ### Persistence and transactions
 
-1. Add a test that the transaction rolls back if an exception happens while writing history
-   ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
-2. Use a sequence instead of `GenerationType.IDENTITY` for history ids, and enable Hibernate batch inserts
-   ([HistoryEntity](src/main/java/org/eam/tinybank/domain/HistoryEntity.java)).
-3. Schema hardening as further Flyway migrations: `NUMERIC(19,4)` money, `CHECK (balance >= 0)`, foreign keys,
+1. Schema hardening as further Flyway migrations: `NUMERIC(19,4)` money, `CHECK (balance >= 0)`, foreign keys,
    `timestamptz`.
-4. Tune the connection pool for the `docker` profile
+2. Tune the connection pool for the `docker` profile
    ([application-docker.properties](src/main/resources/application-docker.properties)).
-5. Several accounts per user: user → accounts relation with a foreign key, and an endpoint listing users with their
+3. Several accounts per user: user → accounts relation with a foreign key, and an endpoint listing users with their
    accounts that avoids N+1 queries.
-6. Account statement endpoint: per-type totals and a running balance for a date range, written as plain SQL with
+4. Account statement endpoint: per-type totals and a running balance for a date range, written as plain SQL with
    `JdbcClient` and returned as a DTO projection.
-7. `WHERE` vs `HAVING` on history grouped by account:
+5. `WHERE` vs `HAVING` on history grouped by account:
    - `WHERE` wins: totals of a single account. The account filter works in both clauses, but `WHERE` uses the index
      and groups only that account's rows, while `HAVING` groups the whole table first; compare the `EXPLAIN` plans.
    - `HAVING` wins: accounts with more than N operations. A filter on an aggregate can't be written in `WHERE` at all.
-8. History search with optional filters (type, amount range, date range) built as a dynamic query.
-9. Audit log of failed operations that survives the business transaction rollback (`REQUIRES_NEW`).
-10. Created/updated timestamps on entities via JPA auditing, replacing the epoch `Long` in history.
-11. Repository tests against PostgreSQL in Testcontainers instead of H2, asserting the number of executed queries.
+6. History search with optional filters (type, amount range, date range) built as a dynamic query.
+7. Audit log of failed operations that survives the business transaction rollback (`REQUIRES_NEW`).
+8. Created/updated timestamps on entities via JPA auditing, replacing the epoch `Long` in history.
+9. Repository tests against PostgreSQL in Testcontainers instead of H2, asserting the number of executed queries.
 
 ### Performance
 
