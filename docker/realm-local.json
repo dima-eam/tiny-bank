@@ -1,0 +1,108 @@
+{
+    "realm": "local",
+    "enabled": true,
+    "sslRequired": "external",
+    "roles": {
+        "realm": [
+            {
+                "name": "USER",
+                "description": "Uses the bank: own users, accounts and chat"
+            },
+            {
+                "name": "ADMIN",
+                "description": "Manages the bank"
+            }
+        ]
+    },
+    "clients": [
+        {
+            "clientId": "tiny-bank",
+            "name": "tiny-bank",
+            "enabled": true,
+            "protocol": "openid-connect",
+            "publicClient": false,
+            "secret": "tiny-bank-local-secret",
+            "standardFlowEnabled": false,
+            "implicitFlowEnabled": false,
+            "directAccessGrantsEnabled": true,
+            "serviceAccountsEnabled": false,
+            "fullScopeAllowed": false,
+            "protocolMappers": [
+                {
+                    "name": "roles",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-usermodel-realm-role-mapper",
+                    "consentRequired": false,
+                    "config": {
+                        "claim.name": "roles",
+                        "jsonType.label": "String",
+                        "multivalued": "true",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false",
+                        "userinfo.token.claim": "false",
+                        "introspection.token.claim": "true"
+                    }
+                },
+                {
+                    "name": "audience",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "consentRequired": false,
+                    "config": {
+                        "included.client.audience": "tiny-bank",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false",
+                        "introspection.token.claim": "true"
+                    }
+                }
+            ]
+        }
+    ],
+    "scopeMappings": [
+        {
+            "client": "tiny-bank",
+            "roles": [
+                "USER",
+                "ADMIN"
+            ]
+        }
+    ],
+    "users": [
+        {
+            "username": "local-user",
+            "enabled": true,
+            "email": "local-user@tiny-bank.local",
+            "emailVerified": true,
+            "firstName": "Local",
+            "lastName": "User",
+            "credentials": [
+                {
+                    "type": "password",
+                    "value": "Copper-Ledger-17",
+                    "temporary": false
+                }
+            ],
+            "realmRoles": [
+                "USER"
+            ]
+        },
+        {
+            "username": "local-admin",
+            "enabled": true,
+            "email": "local-admin@tiny-bank.local",
+            "emailVerified": true,
+            "firstName": "Local",
+            "lastName": "Admin",
+            "credentials": [
+                {
+                    "type": "password",
+                    "value": "Granite-Vault-42",
+                    "temporary": false
+                }
+            ],
+            "realmRoles": [
+                "ADMIN"
+            ]
+        }
+    ]
+}

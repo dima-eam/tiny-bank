@@ -2,6 +2,20 @@
 
 services:
 
+    keycloak:
+        image: quay.io/keycloak/keycloak:latest
+        container_name: keycloak
+        command:
+            - start-dev
+            - --import-realm
+        ports:
+            - "8081:8080"
+        environment:
+            KEYCLOAK_ADMIN: admin
+            KEYCLOAK_ADMIN_PASSWORD: admin
+        volumes:
+            - ./realm-local.json:/opt/keycloak/data/import/realm-local.json
+
     postgresql:
         image: pgvector/pgvector:pg18
         container_name: postgresql
@@ -25,13 +39,17 @@ services:
         environment:
             - OLLAMA_HOST=0.0.0.0
 
-#    tiny-bank:
-#        image: localhost:5000/tiny-bank:latest
-#        container_name: tiny-bank
-#        restart: always
-#        ports:
-#            - "8080:8080"
-#        depends_on:
-#            - postgresql
-#        environment:
-#            SPRING_PROFILES_ACTIVE: "docker"
+    tiny-bank:
+        image: localhost:5000/tiny-bank:latest
+        container_name: tiny-bank
+        restart: always
+        ports:
+            - "8080:8080"
+            - "8443:8443"
+        depends_on:
+            - postgresql
+        environment:
+            SPRING_PROFILES_ACTIVE: "docker"
+        volumes:
+            - ./jks/tiny-bank.keystore.jks:/etc/tiny-bank/tls/tiny-bank.keystore.jks:ro
+            - ./jks/tiny-bank.truststore.jks:/etc/tiny-bank/tls/tiny-bank.truststore.jks:ro

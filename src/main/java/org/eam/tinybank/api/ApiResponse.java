@@ -101,6 +101,13 @@ public record ApiResponse(@NonNull String message, @NonNull Status status) {
     }
 
     /**
+     * Answer of the AI bank assistant, as the model wrote it.
+     */
+    public static ApiResponse chatAnswer(@NonNull String answer) {
+        return new ApiResponse(answer, Status.SUCCESS);
+    }
+
+    /**
      * Request could not be processed because it is malformed, e.g. invalid JSON, missing field or parameter.
      */
     public static ApiResponse invalidRequest(@NonNull Throwable exception) {

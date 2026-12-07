@@ -2,6 +2,8 @@ package org.eam.tinybank;
 
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -30,5 +32,12 @@ public abstract class AbstractPostgresTest {
     static {
         POSTGRES.start();
     }
+
+    /**
+     * Replaces the decoder that would fetch keys from Keycloak, which tests do not run. Declared here, so all test
+     * classes share one cached context. Tests authenticate with a mock user instead of a token.
+     */
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
 
 }

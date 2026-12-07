@@ -11,6 +11,7 @@ import org.eam.tinybank.api.WithdrawRequest;
 import org.eam.tinybank.service.AccountService;
 import org.eam.tinybank.service.IdempotencyService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -39,34 +40,40 @@ class AccountController implements RestSupport {
     private final AccountService accountService;
     private final IdempotencyService idempotencyService;
 
+    @PreAuthorize("hasRole('USER')")
     @PostMapping(path = "create", consumes = APPLICATION_JSON_VALUE, produces = APPLICATION_JSON_VALUE)
     ResponseEntity<ApiResponse> create(@RequestBody CreateAccountRequest request) {
         return responseFrom(accountService.created(request));
     }
 
+    @PreAuthorize("hasRole('USER')")
     @PostMapping(path = "deposit", consumes = APPLICATION_JSON_VALUE, produces = APPLICATION_JSON_VALUE)
     ResponseEntity<ApiResponse> deposit(@RequestHeader(IDEMPOTENCY_KEY) String key,
                                         @RequestBody DepositRequest request) {
         return responseFrom(idempotencyService.once(key, request, () -> accountService.deposited(request)));
     }
 
+    @PreAuthorize("hasRole('USER')")
     @PostMapping(path = "withdraw", consumes = APPLICATION_JSON_VALUE, produces = APPLICATION_JSON_VALUE)
     ResponseEntity<ApiResponse> withdraw(@RequestHeader(IDEMPOTENCY_KEY) String key,
                                          @RequestBody WithdrawRequest request) {
         return responseFrom(idempotencyService.once(key, request, () -> accountService.withdrawn(request)));
     }
 
+    @PreAuthorize("hasRole('USER')")
     @PostMapping(path = "transfer", consumes = APPLICATION_JSON_VALUE, produces = APPLICATION_JSON_VALUE)
     ResponseEntity<ApiResponse> transfer(@RequestHeader(IDEMPOTENCY_KEY) String key,
                                          @RequestBody TransferRequest request) {
         return responseFrom(idempotencyService.once(key, request, () -> accountService.transferred(request)));
     }
 
+    @PreAuthorize("hasRole('USER')")
     @GetMapping(path = "balance", produces = APPLICATION_JSON_VALUE)
     ResponseEntity<ApiResponse> balance(@RequestParam String email) {
         return responseFrom(accountService.balance(email));
     }
 
+    @PreAuthorize("hasRole('USER')")
     @GetMapping(path = "history", produces = APPLICATION_JSON_VALUE)
     ResponseEntity<ApiResponse> history(@RequestParam String email) {
         return responseFrom(accountService.history(email));
