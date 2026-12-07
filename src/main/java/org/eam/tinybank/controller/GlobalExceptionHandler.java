@@ -6,6 +6,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.context.request.WebRequest;
@@ -14,7 +15,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 /**
  * Processes all exceptions/errors to produce same {@link ApiResponse} as for regular calls. Standard Spring MVC
  * exceptions, such as unreadable JSON, a missing request parameter, or an unsupported method, keep their HTTP status
- * (mostly 400 BAD REQUEST); optimistic locking failures are 409 CONFLICT; everything else is 500 INTERNAL SERVER ERROR.
+ * (mostly 400 BAD REQUEST); optimistic locking failures are 409 CONFLICT; denied access is left to Spring Security;
+ * everything else is 500 INTERNAL SERVER ERROR.
  */
 @ControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
@@ -27,6 +29,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<ApiResponse> conflict(OptimisticLockingFailureException exception) {
         var response = ApiResponse.conflict();
         return new ResponseEntity<>(response, response.statusCode());
+    }
+
+    /**
+     * Passes a call denied by {@code @PreAuthorize} back to Spring Security, which answers 403 FORBIDDEN with the
+     * reason in the WWW-Authenticate header. Otherwise, the handler below would turn it into 500.
+     */
+    @ExceptionHandler(value = AccessDeniedException.class)
+    public void accessDenied(AccessDeniedException exception) {
+        throw exception;
     }
 
     @ExceptionHandler(value = Throwable.class)

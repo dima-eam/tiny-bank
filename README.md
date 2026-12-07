@@ -16,6 +16,7 @@ From a technical perspective:
 2. The application uses an in-memory H2 database, or persistent PostgreSQL database.
 3. The database schema is created by Flyway migrations in [db/migration](src/main/resources/db/migration), and
    Hibernate only checks that the entities match it.
+4. HTTPS with mutual TLS, and role-based access with OAuth2 tokens from Keycloak, see [Security](#security).
 
 ## API Reference
 
@@ -58,6 +59,62 @@ runs the operation and saves its response, even a failed one; a retry gets the s
 retry with a different request body gets 400 BAD REQUEST. Keys never expire. The header is required, because
 without it the server can't tell a retry from a new operation with the same amount.
 
+## Security
+
+A caller needs both a client certificate, checked by TLS, and a bearer token, checked by Spring Security.
+
+### TLS
+
+1. The app serves HTTPS only, on port 8443.
+2. Mutual TLS: every caller must present a client certificate signed by the local CA, otherwise the TLS handshake
+   fails (`server.ssl.client-auth=need`).
+3. [gen-jks.sh](docker/gen-jks.sh) generates the local CA and JKS stores into `docker/jks`. The folder holds private
+   keys, so it is git-ignored. Each run creates a new CA, so stores from an earlier run stop working.
+
+| Alias       | Kind   | Used by                                        |
+|-------------|--------|------------------------------------------------|
+| `localhost` | server | the app run locally                            |
+| `tiny-bank` | server | the app as a docker service (`docker` profile) |
+| `it`        | client | integration tests and manual calls             |
+
+A server certificate is valid only for server authentication, and a client certificate only for client
+authentication. The store password is `localtest`, or `STORE_PASSWORD` if set both when generating and running.
+
+### Authentication
+
+1. Every endpoint, except `/error`, requires a JWT bearer token, otherwise returns 401 UNAUTHORIZED.
+2. Keycloak in [docker-compose.yml](docker/docker-compose.yml) issues the tokens: realm `local`, imported from
+   [realm-local.json](docker/realm-local.json), issuer `http://localhost:8081/realms/local`. Admin console is
+   http://localhost:8081, user `admin`, password `admin`.
+3. The token's `azp` claim must be `tiny-bank` (`application.audience` config), so tokens issued to other clients are
+   rejected.
+4. Roles come from the token's `roles` claim, see
+   [JwtAuthorityConverter](src/main/java/org/eam/tinybank/security/JwtAuthorityConverter.java). A token without it
+   gets 401 UNAUTHORIZED.
+
+### Roles
+
+| Endpoint                                 | Role    |
+|------------------------------------------|---------|
+| `/api/user/create`                       | `USER`  |
+| `/api/user/edit`, `/api/user/deactivate` | `ADMIN` |
+| `/api/account/*`                         | `USER`  |
+| `/api/chat/*`                            | `USER`  |
+
+A call without the role gets 403 FORBIDDEN. The local realm has two users:
+
+| User          | Password           | Role    |
+|---------------|--------------------|---------|
+| `local-user`  | `Copper-Ledger-17` | `USER`  |
+| `local-admin` | `Granite-Vault-42` | `ADMIN` |
+
+Keycloak imports the realm only when it does not exist yet, so after changing
+[realm-local.json](docker/realm-local.json) recreate the container: `docker compose -f docker/docker-compose.yml up -d
+--force-recreate keycloak`.
+
+Roles are checked, but ownership is not: the email in a request is not tied to the Keycloak user, so any `USER` can
+act on any account.
+
 ## How to Run
 
 > First, make sure that you have JDK 21 installed, and both JAVA_HOME and runtime java point to Java 21.
@@ -65,6 +122,13 @@ without it the server can't tell a retry from a new operation with the same amou
 > Second, if using non-standard Docker env (e.g. Colima), you'll need to set the DOCKER_HOST env variable:
 >
 > export DOCKER_HOST="unix:///Users/<youruser>/.colima/default/docker.sock"
+
+Generate the TLS stores (needs bash, `keytool` and `openssl`) and start Keycloak:
+
+```
+./docker/gen-jks.sh
+docker compose -f docker/docker-compose.yml up -d keycloak
+```
 
 To build a "fat JAR" one can simply run Maven Wrapper from the project root directory:
 
@@ -85,19 +149,30 @@ Another way to launch the app is to simply run
 ## How to Test
 
 Having an application up and running, one can send JSON requests to the service endpoints because the current
-implementation has no Swagger or similar tools. The easiest way is to use Postman, IntelliJ plugin, or IntelliJ HTTP
-scratch:
+implementation has no Swagger or similar tools. Each request needs the `it` client certificate and a token.
 
-```http
-POST http://localhost:8080/api/user/create
-Content-Type: application/json
+Convert the `it` keystore to PKCS12, which curl reads, and get a token for `local-user`:
 
-{
-  "firstname": "test",
-  "lastname": "test",
-  "email": "test@test.com"
-}
 ```
+keytool -importkeystore -srckeystore docker/jks/it.keystore.jks -srcstorepass localtest -srcalias it \
+  -destkeystore docker/jks/it.p12 -deststoretype PKCS12 -deststorepass localtest
+TOKEN=$(curl -s http://localhost:8081/realms/local/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=tiny-bank -d client_secret=tiny-bank-local-secret \
+  -d username=local-user -d password=Copper-Ledger-17 | jq -r .access_token)
+```
+
+Then call the app:
+
+```
+curl --cacert docker/jks/ca.crt --cert-type P12 --cert docker/jks/it.p12:localtest \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"firstname": "test", "lastname": "test", "email": "test@test.com"}' \
+  https://localhost:8443/api/user/create
+```
+
+MockMvc tests need neither Keycloak nor the stores: they replace the JWT decoder with a mock and run as mock users.
+[TinyBankThroughputIT](src/test/java/org/eam/tinybank/integration/TinyBankThroughputIT.java) calls the running app
+with the `it` certificate and a `local-user` token from Keycloak.
 
 ## Implementation Details
 
@@ -109,7 +184,7 @@ Implementation has the following assumptions:
 1. By default, uses in-memory H2 storage with transaction support. To run with Postgres as DB, use `postgres` or
    `docker` Spring profiles, depending on running locally or in Docker.
 2. There are no complex input validations.
-3. REST endpoints are not secured, and there are no passwords for users.
+3. Bank users have no passwords of their own: callers log in to Keycloak, and their tokens are not tied to bank users.
 4. REST endpoint calls are synchronous.
 5. String messages are hardcoded in place.
 6. Logging is limited to a few classes.
@@ -141,11 +216,27 @@ Implementation has the following assumptions:
 
 ### API
 
-1. Secure the REST endpoints with Spring Security (JWT/OAuth), and add passwords for users.
-2. Paginate the history endpoint, and add a sample web page. Keyset pagination for history with an (email, created_at
+1. Paginate the history endpoint, and add a sample web page. Keyset pagination for history with an (email, created_at
    DESC, id) index.
-3. Add Swagger/OpenAPI annotations to ease testing.
-4. Make the REST endpoint calls asynchronous with Reactor, and add a backpressure test.
+2. Add Swagger/OpenAPI annotations to ease testing.
+3. Make the REST endpoint calls asynchronous with Reactor, and add a backpressure test.
+
+### Security
+
+1. Ownership: a `USER` can act only on bank users they own.
+   - Flyway migration adds `owner_id` to `users`. `/api/user/create` stores the token's `sub` there: the Keycloak
+     user id, which unlike email never changes.
+   - `AccountService` and `UserService` compare the caller's `sub` with the owner, next to the `invalidUser` checks,
+     in the same transaction, so there is no extra query and no gap between the check and the operation.
+   - Deposit, withdraw, balance, history and chat history need the caller to own the email. Transfer needs only the
+     sender's account to be the caller's. `ADMIN` skips the check.
+   - A new `ApiResponse` status mapped to 403 FORBIDDEN. Alternative: "User not found", so callers cannot probe which
+     emails exist, but harder to debug.
+   - Existing users have no owner, so only `ADMIN` reaches them until they are claimed or migrated.
+   - Not the token's `email` claim: it would limit each Keycloak user to one bank email, and break the throughput
+     and MockMvc tests, which create many random emails as one user.
+2. Share one email validator between user creation and chat history: `CreateUserRequest` accepts emails that
+   `ChatService.sanitized` rejects.
 
 ### Persistence and transactions
 
@@ -158,9 +249,9 @@ Implementation has the following assumptions:
 4. Account statement endpoint: per-type totals and a running balance for a date range, written as plain SQL with
    `JdbcClient` and returned as a DTO projection.
 5. `WHERE` vs `HAVING` on history grouped by account:
-   - `WHERE` wins: totals of a single account. The account filter works in both clauses, but `WHERE` uses the index
-     and groups only that account's rows, while `HAVING` groups the whole table first; compare the `EXPLAIN` plans.
-   - `HAVING` wins: accounts with more than N operations. A filter on an aggregate can't be written in `WHERE` at all.
+    - `WHERE` wins: totals of a single account. The account filter works in both clauses, but `WHERE` uses the index
+      and groups only that account's rows, while `HAVING` groups the whole table first; compare the `EXPLAIN` plans.
+    - `HAVING` wins: accounts with more than N operations. A filter on an aggregate can't be written in `WHERE` at all.
 6. History search with optional filters (type, amount range, date range) built as a dynamic query.
 7. Audit log of failed operations that survives the business transaction rollback (`REQUIRES_NEW`).
 8. Created/updated timestamps on entities via JPA auditing, replacing the epoch `Long` in history.
@@ -173,7 +264,7 @@ Implementation has the following assumptions:
 2. Create an alternative user repository implementation using a query language, and compare performance using Docker
    for both DB and service ([UserRepository](src/main/java/org/eam/tinybank/repository/UserRepository.java)).
 3. Send deposit/withdraw/balance requests from multiple threads in the throughput test
-   ([TinyBankThroughputIT](src/test/java/org/eam/tinybank/TinyBankThroughputIT.java)).
+   ([TinyBankThroughputIT](src/test/java/org/eam/tinybank/integration/TinyBankThroughputIT.java)).
 
 ### Architecture and code
 
@@ -191,10 +282,6 @@ Implementation has the following assumptions:
 
 ### Bugfix
 
-2. Chat history conversations leak between sessions. `history` in
-   [ChatController](src/main/java/org/eam/tinybank/controller/ChatController.java) caches the session id of whoever
-   asks about an email first, so for the next 5 minutes anyone asking about the same email continues that
-   conversation. Also, the email is inserted unescaped into the vector store filter expression.
-3. History lookup by the AI assistant always finds nothing: the `QuestionAnswerAdvisor` in
+1. History lookup by the AI assistant always finds nothing: the `QuestionAnswerAdvisor` in
    [AiConfiguration](src/main/java/org/eam/tinybank/config/AiConfiguration.java) searches the `history_vector`
    table, but nothing in the code writes account history to the vector store.

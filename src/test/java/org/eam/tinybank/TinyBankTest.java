@@ -3,6 +3,8 @@ package org.eam.tinybank;
 import static org.eam.tinybank.util.Jackson.asString;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -25,18 +27,27 @@ import org.eam.tinybank.api.WithdrawRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.security.test.context.TestSecurityContextHolder;
+import org.springframework.security.test.context.support.WithAnonymousUser;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /**
  * Tests ALL application endpoints and their possible outcomes, generating a random email for each test execution. Some
  * tests are overlapping.
  */
 @AutoConfigureMockMvc
+@WithMockUser(username = "local-user")
 class TinyBankTest extends AbstractPostgresTest {
 
     private static final Random RANDOM = new Random();
     private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
+    /**
+     * Admin for the user endpoints that need it, while the rest of the test runs as the class level mock user.
+     */
+    private static final RequestPostProcessor ADMIN = user("local-admin").roles("ADMIN");
 
     @Autowired
     private MockMvc mockMvc;
@@ -56,11 +67,11 @@ class TinyBankTest extends AbstractPostgresTest {
             .andExpect(status().isOk())
             .andExpect(content().string(containsString("User exists")));
 
-        mockMvc.perform(patch("/api/user/deactivate?email=" + request.email()))
+        mockMvc.perform(patch("/api/user/deactivate?email=" + request.email()).with(ADMIN))
             .andExpect(status().isOk())
             .andExpect(content().string(containsString("User was deactivated")));
 
-        mockMvc.perform(patch("/api/user/deactivate?email=test@test.com"))
+        mockMvc.perform(patch("/api/user/deactivate?email=test@test.com").with(ADMIN))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("User not found: email=test@test.com")));
     }
@@ -71,17 +82,17 @@ class TinyBankTest extends AbstractPostgresTest {
         mockMvc.perform(post("/api/user/create").contentType(APPLICATION_JSON_VALUE).content(asString(request)))
             .andExpect(status().isOk());
 
-        mockMvc.perform(patch("/api/user/edit").contentType(APPLICATION_JSON_VALUE)
+        mockMvc.perform(patch("/api/user/edit").with(ADMIN).contentType(APPLICATION_JSON_VALUE)
                             .content(asString(new EditUserRequest("new", "name", request.email()))))
             .andExpect(status().isOk())
             .andExpect(content().string(containsString("User was edited")));
 
-        mockMvc.perform(patch("/api/user/edit").contentType(APPLICATION_JSON_VALUE)
+        mockMvc.perform(patch("/api/user/edit").with(ADMIN).contentType(APPLICATION_JSON_VALUE)
                             .content(asString(new EditUserRequest("new", "name", "test@test.com"))))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("User not found: email=test@test.com")));
 
-        mockMvc.perform(patch("/api/user/edit").contentType(APPLICATION_JSON_VALUE)
+        mockMvc.perform(patch("/api/user/edit").with(ADMIN).contentType(APPLICATION_JSON_VALUE)
                             .content("{\"firstname\":\"new\",\"email\":\"%s\"}".formatted(request.email())))
             .andExpect(status().isBadRequest())
             .andExpect(content().string(containsString("Invalid request")));
@@ -246,10 +257,12 @@ class TinyBankTest extends AbstractPostgresTest {
                     .content(asString(depositRequest)))
             .andExpect(status().isOk());
 
+        // The mock user is kept per thread, so the pool threads get it explicitly
+        var user = authentication(TestSecurityContextHolder.getContext().getAuthentication());
         var deposits = CompletableFuture.runAsync(
-            () -> callMultiple("deposit", new DepositRequest(userRequest.email(), BigDecimal.ONE)));
+            () -> callMultiple("deposit", new DepositRequest(userRequest.email(), BigDecimal.ONE), user));
         var withdraws = CompletableFuture.runAsync(
-            () -> callMultiple("withdraw", new WithdrawRequest(userRequest.email(), BigDecimal.ONE)));
+            () -> callMultiple("withdraw", new WithdrawRequest(userRequest.email(), BigDecimal.ONE), user));
         CompletableFuture.allOf(deposits, withdraws).join();
 
         mockMvc.perform(get("/api/account/balance?email=%s".formatted(userRequest.email())))
@@ -293,6 +306,36 @@ class TinyBankTest extends AbstractPostgresTest {
     }
 
     /**
+     * Checks that a user can't edit or deactivate users, and an admin can't use the endpoints for users. The denied
+     * deactivation must not run, so the user stays active.
+     */
+    @Test
+    void shouldDenyEndpointsOfOtherRole() throws Exception {
+        var email = createUserAndAccount();
+
+        mockMvc.perform(patch("/api/user/deactivate?email=" + email))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/user/edit").contentType(APPLICATION_JSON_VALUE)
+                            .content(asString(new EditUserRequest("new", "name", email))))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/account/balance?email=" + email).with(ADMIN))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/account/balance?email=" + email))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Balance: 0")));
+    }
+
+    @Test
+    @WithAnonymousUser
+    void shouldRejectRequestWithoutToken() throws Exception {
+        mockMvc.perform(get("/api/account/balance?email=test@test.com"))
+            .andExpect(status().isUnauthorized());
+    }
+
+    /**
      * Regression: deactivation used to save a new record keyed by the first name, leaving the user active.
      */
     @Test
@@ -301,7 +344,7 @@ class TinyBankTest extends AbstractPostgresTest {
         var other = createUserAndAccount();
         deposit(email, BigDecimal.TEN);
 
-        mockMvc.perform(patch("/api/user/deactivate?email=" + email))
+        mockMvc.perform(patch("/api/user/deactivate?email=" + email).with(ADMIN))
             .andExpect(status().isOk())
             .andExpect(content().string(containsString("User was deactivated")));
 
@@ -514,11 +557,12 @@ class TinyBankTest extends AbstractPostgresTest {
     }
 
     @SneakyThrows
-    private void callMultiple(String path, Object request) {
+    private void callMultiple(String path, Object request, RequestPostProcessor user) {
         for (var i = 0; i < 100; i++) {
             mockMvc.perform(
-                postWithKey("/api/account/" + path).contentType(APPLICATION_JSON_VALUE)
-                    .content(asString(request)));
+                postWithKey("/api/account/" + path).with(user).contentType(APPLICATION_JSON_VALUE)
+                    .content(asString(request)))
+                .andExpect(status().isOk());
         }
     }
 
