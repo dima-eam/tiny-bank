@@ -1,6 +1,6 @@
 package org.eam.tinybank.config;
 
-import org.eam.tinybank.tool.AccountTool;
+import org.eam.tinybank.tool.TinyBankTools;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
@@ -38,7 +38,7 @@ public class AiConfiguration {
     @Bean
     ChatClient bankClient(ChatModel chatModel,
                           MessageChatMemoryAdvisor chatMemoryAdvisor,
-                          AccountTool accountTool,
+                          TinyBankTools tinyBankTools,
                           QuestionAnswerAdvisor qaAdvisor) {
         var systemPrompt = """
             You are an AI bank assistant. Users will inquiry about their account history, or ask to create new accounts.
@@ -46,7 +46,7 @@ public class AiConfiguration {
             """;
 
         return ChatClient.builder(chatModel)
-            .defaultTools(accountTool)
+            .defaultTools(tinyBankTools)
             .defaultAdvisors(chatMemoryAdvisor, qaAdvisor)
             .defaultSystem(systemPrompt)
             .build();

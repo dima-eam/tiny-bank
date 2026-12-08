@@ -49,7 +49,7 @@ services:
         depends_on:
             - postgresql
         environment:
-            SPRING_PROFILES_ACTIVE: "docker"
+            SPRING_PROFILES_ACTIVE: "docker,ai"
         volumes:
             - ./jks/tiny-bank.keystore.jks:/etc/tiny-bank/tls/tiny-bank.keystore.jks:ro
             - ./jks/tiny-bank.truststore.jks:/etc/tiny-bank/tls/tiny-bank.truststore.jks:ro
