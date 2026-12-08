@@ -117,6 +117,13 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- @DataJpaTest, which starts only JPA and the repositories, without web and security -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- Runs tests against a real PostgreSQL in Docker; versions managed by spring-boot-dependencies -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
